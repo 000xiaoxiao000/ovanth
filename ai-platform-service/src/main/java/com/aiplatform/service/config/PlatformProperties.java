@@ -9,6 +9,7 @@ public class PlatformProperties {
     private String encryptionKey;
     private String frontendUrl;
     private String corsOrigins = "http://localhost:5173";
+    private String fileStorageDir = "./data/files";
 
     public synchronized String getConsoleToken() {
         return consoleToken;
@@ -40,6 +41,14 @@ public class PlatformProperties {
 
     public void setCorsOrigins(String corsOrigins) {
         this.corsOrigins = corsOrigins;
+    }
+
+    public String getFileStorageDir() {
+        return fileStorageDir;
+    }
+
+    public void setFileStorageDir(String fileStorageDir) {
+        this.fileStorageDir = fileStorageDir;
     }
 
 }

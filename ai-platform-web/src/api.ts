@@ -57,6 +57,22 @@ export type ProviderItem = {
   timeoutSeconds: number;
 };
 
+export type FileItem = {
+  fileId: string;
+  originalName: string;
+  displayName: string;
+  contentType?: string | null;
+  sizeBytes: number;
+  description?: string | null;
+  tags?: string | null;
+  enabled: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  uploadedAt?: string;
+  tenantId?: string;
+  storagePath?: string;
+};
+
 export type ConfigResponse = {
   model: {
     baseUrl: string;
@@ -94,7 +110,11 @@ export async function apiFetch<T>(baseUrl: string, path: string, options: FetchO
   if (options.token) {
     headers.set('X-Console-Token', options.token);
   }
-  headers.set('Content-Type', 'application/json');
+  if (!(options.body instanceof FormData)) {
+    headers.set('Content-Type', headers.get('Content-Type') || 'application/json');
+  } else {
+    headers.delete('Content-Type');
+  }
   if (options.tenantId) {
     headers.set('X-Tenant-Id', options.tenantId);
   }
@@ -110,4 +130,24 @@ export async function apiFetch<T>(baseUrl: string, path: string, options: FetchO
     return undefined as T;
   }
   return (await res.json()) as T;
+}
+
+export async function apiFetchBlob(baseUrl: string, path: string, options: FetchOptions = {}) {
+  const url = `${baseUrl}${path}`;
+  const headers = new Headers(options.headers);
+  if (options.token) {
+    headers.set('X-Console-Token', options.token);
+  }
+  if (options.tenantId) {
+    headers.set('X-Tenant-Id', options.tenantId);
+  }
+  const res = await fetch(url, {
+    ...options,
+    headers,
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(body || `HTTP ${res.status}`);
+  }
+  return await res.blob();
 }

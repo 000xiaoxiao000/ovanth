@@ -303,6 +303,64 @@ tbody tr:hover td {
   flex-wrap: wrap;
 }
 
+.list-controls {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.list-search {
+  min-width: 0;
+}
+
+.pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.pager-info {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dropzone {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: rgba(10, 17, 31, 0.45);
+  padding: 18px;
+}
+
+.dropzone.active {
+  border-color: var(--accent);
+  background: rgba(77, 214, 192, 0.08);
+}
+
+.dropzone strong,
+.dropzone span {
+  display: block;
+}
+
+.dropzone span {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.selected-row td {
+  background: rgba(77, 214, 192, 0.06);
+}
+
+.stacked-form {
+  display: grid;
+  gap: 10px;
+}
+
 .kv {
   display: grid;
   grid-template-columns: 160px 1fr;
@@ -346,6 +404,10 @@ tbody tr:hover td {
 @media (max-width: 1024px) {
   .cards,
   .split {
+    grid-template-columns: 1fr;
+  }
+
+  .list-controls {
     grid-template-columns: 1fr;
   }
 }

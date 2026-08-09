@@ -5,7 +5,9 @@ import com.aiplatform.service.config.AiProperties;
 import com.aiplatform.service.config.PlatformProperties;
 import com.aiplatform.service.config.ToolGatewayProperties;
 import com.aiplatform.service.model.AiDraft;
+import com.aiplatform.service.model.AiFile;
 import com.aiplatform.service.model.ModelProvider;
+import com.aiplatform.service.file.AiFileService;
 import com.aiplatform.service.repository.AiDraftRepository;
 import com.aiplatform.service.security.RequestScopeFilter;
 import com.aiplatform.service.service.ModelProviderService;
@@ -16,14 +18,20 @@ import com.aiplatform.service.skill.SkillRepository;
 import com.aiplatform.service.tool.ToolGatewayClient;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import org.springframework.core.io.PathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +52,7 @@ public class AiConsoleController {
     private final PlatformProperties platformProperties;
     private final ToolGatewayProperties toolGatewayProperties;
     private final AiDraftRepository repository;
+    private final AiFileService fileService;
     private final ToolGatewayClient toolGatewayClient;
     private final ModelProviderService providerService;
     private final SkillCatalogService skillCatalogService;
@@ -52,6 +61,7 @@ public class AiConsoleController {
                              PlatformProperties platformProperties,
                              ToolGatewayProperties toolGatewayProperties,
                              AiDraftRepository repository,
+                             AiFileService fileService,
                              ToolGatewayClient toolGatewayClient,
                              ModelProviderService providerService,
                              SkillCatalogService skillCatalogService) {
@@ -59,6 +69,7 @@ public class AiConsoleController {
         this.platformProperties = platformProperties;
         this.toolGatewayProperties = toolGatewayProperties;
         this.repository = repository;
+        this.fileService = fileService;
         this.toolGatewayClient = toolGatewayClient;
         this.providerService = providerService;
         this.skillCatalogService = skillCatalogService;
@@ -259,6 +270,94 @@ public class AiConsoleController {
         return ResponseEntity.ok(Map.of("saved", true, "tenantId", scopeTenant, "applicationId", body.applicationId()));
     }
 
+    @GetMapping("/files")
+    public ResponseEntity<List<Map<String, Object>>> files(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                           @RequestParam(required = false) String tenantId) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        return ResponseEntity.ok(fileService.list(scopeTenant).stream().map(this::fileSummary).toList());
+    }
+
+    @GetMapping("/files/{fileId}")
+    public ResponseEntity<Map<String, Object>> file(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                    @RequestParam(required = false) String tenantId,
+                                                    @PathVariable String fileId) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        return fileService.get(scopeTenant, fileId)
+                .map(file -> ResponseEntity.ok(fileDetail(file)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @PostMapping(value = "/files", consumes = "multipart/form-data")
+    public ResponseEntity<List<Map<String, Object>>> uploadFiles(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                                 @RequestParam(required = false) String tenantId,
+                                                                 @RequestPart("files") List<MultipartFile> files,
+                                                                 @RequestParam(required = false) String description,
+                                                                 @RequestParam(required = false) String tags) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        List<Map<String, Object>> saved = files.stream().map(file -> {
+            try {
+                return fileSummary(fileService.upload(scopeTenant, file, description, tags, true));
+            } catch (Exception e) {
+                throw new IllegalArgumentException("upload failed: " + file.getOriginalFilename(), e);
+            }
+        }).toList();
+        return ResponseEntity.ok(saved);
+    }
+
+    @PutMapping("/files/{fileId}")
+    public ResponseEntity<Map<String, Object>> updateFile(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                          @RequestParam(required = false) String tenantId,
+                                                          @PathVariable String fileId,
+                                                          @RequestBody FileUpdateBody body) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        fileService.update(scopeTenant, fileId, new AiFileService.UpdateCommand(
+                body.displayName(), body.description(), body.tags(), body.enabled()));
+        return ResponseEntity.ok(Map.of("updated", true, "tenantId", scopeTenant, "fileId", fileId));
+    }
+
+    @DeleteMapping("/files/{fileId}")
+    public ResponseEntity<Map<String, Object>> deleteFile(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                          @RequestParam(required = false) String tenantId,
+                                                          @PathVariable String fileId) throws java.io.IOException {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        fileService.delete(scopeTenant, fileId);
+        return ResponseEntity.ok(Map.of("deleted", true, "tenantId", scopeTenant, "fileId", fileId));
+    }
+
+    @GetMapping("/files/{fileId}/download")
+    public ResponseEntity<Resource> downloadFile(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                 @RequestParam(required = false) String tenantId,
+                                                 @PathVariable String fileId) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        AiFile file = fileService.get(scopeTenant, fileId)
+                .orElseThrow(() -> new IllegalArgumentException("file not found: " + fileId));
+        Resource resource = new PathResource(fileService.resolvePath(file));
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"" + safeHeader(file.displayName()) + "\"")
+                .header("X-File-Id", file.fileId())
+                .header("X-File-Name", file.displayName())
+                .header("X-Content-Type", StringUtils.hasText(file.contentType()) ? file.contentType() : "application/octet-stream")
+                .body(resource);
+    }
+
     private boolean authorized(String token) {
         if (!StringUtils.hasText(platformProperties.getConsoleToken())) {
             return true;
@@ -322,6 +421,36 @@ public class AiConsoleController {
         return m;
     }
 
+    private Map<String, Object> fileSummary(AiFile file) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("fileId", file.fileId());
+        m.put("originalName", file.originalName());
+        m.put("displayName", file.displayName());
+        m.put("contentType", file.contentType());
+        m.put("sizeBytes", file.sizeBytes());
+        m.put("description", file.description());
+        m.put("tags", file.tags());
+        m.put("enabled", file.enabled());
+        m.put("createdAt", file.createdAt() == null ? "" : file.createdAt().toString());
+        m.put("updatedAt", file.updatedAt() == null ? "" : file.updatedAt().toString());
+        m.put("uploadedAt", file.uploadedAt() == null ? "" : file.uploadedAt().toString());
+        return m;
+    }
+
+    private Map<String, Object> fileDetail(AiFile file) {
+        Map<String, Object> m = fileSummary(file);
+        m.put("tenantId", file.tenantId());
+        m.put("storagePath", file.storagePath());
+        return m;
+    }
+
+    private String safeHeader(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "file";
+        }
+        return value.replace("\\", "_").replace("\"", "'").replace("\n", "_").replace("\r", "_");
+    }
+
     public record ConfirmBody(boolean confirmed) {
     }
 
@@ -335,5 +464,8 @@ public class AiConsoleController {
     }
 
     public record PublishSkillBody(String version) {
+    }
+
+    public record FileUpdateBody(String displayName, String description, String tags, boolean enabled) {
     }
 }

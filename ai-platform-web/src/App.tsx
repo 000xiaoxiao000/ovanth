@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiFetch,
+  apiFetchBlob,
   BindingItem,
   ConfigResponse,
+  FileItem,
   ProviderItem,
   SkillItem,
   SkillResolveResponse,
@@ -10,7 +12,30 @@ import {
   TaskItem,
 } from './api';
 
-type TabKey = 'tasks' | 'skills' | 'providers' | 'session' | 'config';
+type TabKey = 'tasks' | 'skills' | 'providers' | 'session' | 'config' | 'files';
+type ListTabKey = Exclude<TabKey, 'config'>;
+
+type ListViewState = {
+  search: string;
+  page: number;
+  pageSize: number;
+};
+
+const DEFAULT_LIST_VIEW: ListViewState = {
+  search: '',
+  page: 1,
+  pageSize: 10,
+};
+
+function createListViewState(): Record<ListTabKey, ListViewState> {
+  return {
+    tasks: { ...DEFAULT_LIST_VIEW },
+    skills: { ...DEFAULT_LIST_VIEW },
+    files: { ...DEFAULT_LIST_VIEW },
+    providers: { ...DEFAULT_LIST_VIEW },
+    session: { ...DEFAULT_LIST_VIEW },
+  };
+}
 
 const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const STORAGE_KEY = {
@@ -180,6 +205,19 @@ function formatTime(value?: string | null) {
   return value.replace('T', ' ').slice(0, 19);
 }
 
+function formatBytes(value?: number | null) {
+  if (value == null) return '-';
+  if (value < 1024) return `${value} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let size = value / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
+}
+
 function friendlyData(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(friendlyData);
@@ -230,6 +268,26 @@ function badge(status: string) {
   return <span className={`badge b-${status}`}>{optionLabel(TASK_STATUS_OPTIONS, status)}</span>;
 }
 
+function matchesSearch(values: Array<unknown>, search: string) {
+  const query = search.trim().toLowerCase();
+  if (!query) return true;
+  return values.some((value) => String(value ?? '').toLowerCase().includes(query));
+}
+
+function pageSlice<T>(items: T[], page: number, pageSize: number) {
+  const safePageSize = Math.max(pageSize, 1);
+  const pageCount = Math.max(1, Math.ceil(items.length / safePageSize));
+  const currentPage = Math.min(Math.max(page, 1), pageCount);
+  const start = (currentPage - 1) * safePageSize;
+  return {
+    items: items.slice(start, start + safePageSize),
+    pageCount,
+    currentPage,
+    start,
+    end: Math.min(start + safePageSize, items.length),
+  };
+}
+
 function App() {
   const [tab, setTab] = useState<TabKey>('tasks');
   const [apiBase, setApiBase] = useState(() => loadStorage(STORAGE_KEY.apiBase, DEFAULT_API_BASE));
@@ -240,7 +298,6 @@ function App() {
   const [messageKind, setMessageKind] = useState<'ok' | 'err' | ''>('');
 
   const [taskStatus, setTaskStatus] = useState('');
-  const [taskLimit, setTaskLimit] = useState(50);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [taskDetail, setTaskDetail] = useState<TaskDetail | null>(null);
   const [sessionId, setSessionId] = useState('');
@@ -278,6 +335,17 @@ function App() {
   const [bindings, setBindings] = useState<BindingItem[]>([]);
 
   const [providers, setProviders] = useState<ProviderItem[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [files, setFiles] = useState<FileItem[]>([]);
+  const [selectedFileId, setSelectedFileId] = useState('');
+  const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
+  const [fileForm, setFileForm] = useState({
+    displayName: '',
+    description: '',
+    tags: '',
+    enabled: true,
+  });
+  const [dragActive, setDragActive] = useState(false);
   const [providerForm, setProviderForm] = useState({
     name: 'default',
     providerType: 'OPENAI_COMPATIBLE',
@@ -292,6 +360,7 @@ function App() {
   });
 
   const [config, setConfig] = useState<ConfigResponse | null>(null);
+  const [listView, setListView] = useState<Record<ListTabKey, ListViewState>>(() => createListViewState());
 
   const skillChoiceOptions = useMemo(() => {
     const known = new Set(SKILL_PRESETS.map((item) => item.value));
@@ -309,6 +378,87 @@ function App() {
     done: tasks.filter((t) => t.status === 'DONE' || t.status === 'CONFIRMED').length,
     failed: tasks.filter((t) => t.status === 'FAILED' || t.status === 'REJECTED').length,
   }), [tasks]);
+
+  const taskView = useMemo(() => {
+    const filtered = tasks.filter((item) => matchesSearch([
+      item.taskId,
+      item.applicationId,
+      optionLabel(APPLICATION_OPTIONS, item.applicationId),
+      item.intent,
+      optionLabel(INTENT_OPTIONS, item.intent),
+      item.skillKey,
+      item.skillVersion,
+      item.status,
+      item.sessionId,
+    ], listView.tasks.search));
+    const page = pageSlice(filtered, listView.tasks.page, listView.tasks.pageSize);
+    return { filtered, ...page };
+  }, [tasks, listView.tasks]);
+
+  const skillView = useMemo(() => {
+    const filtered = skills.filter((item) => matchesSearch([
+      item.skillKey,
+      item.skillName,
+      item.skillType,
+      item.version,
+      item.description,
+      item.instruction,
+      item.toolPolicy,
+    ], listView.skills.search));
+    const page = pageSlice(filtered, listView.skills.page, listView.skills.pageSize);
+    return { filtered, ...page };
+  }, [skills, listView.skills]);
+
+  const fileView = useMemo(() => {
+    const filtered = files.filter((item) => matchesSearch([
+      item.fileId,
+      item.displayName,
+      item.originalName,
+      item.contentType,
+      item.description,
+      item.tags,
+    ], listView.files.search));
+    const page = pageSlice(filtered, listView.files.page, listView.files.pageSize);
+    return { filtered, ...page };
+  }, [files, listView.files]);
+
+  const providerView = useMemo(() => {
+    const filtered = providers.filter((item) => matchesSearch([
+      item.id,
+      item.name,
+      item.providerType,
+      item.baseUrl,
+      item.model,
+      item.defaultProvider ? '当前' : '',
+      item.enabled ? '启用' : '停用',
+    ], listView.providers.search));
+    const page = pageSlice(filtered, listView.providers.page, listView.providers.pageSize);
+    return { filtered, ...page };
+  }, [providers, listView.providers]);
+
+  const sessionView = useMemo(() => {
+    const filtered = sessionTasks.filter((item) => matchesSearch([
+      item.taskId,
+      item.intent,
+      item.skillKey,
+      item.skillVersion,
+      item.status,
+      item.createdAt,
+      item.sessionId,
+    ], listView.session.search));
+    const page = pageSlice(filtered, listView.session.page, listView.session.pageSize);
+    return { filtered, ...page };
+  }, [sessionTasks, listView.session]);
+
+  function updateListView(tabKey: ListTabKey, patch: Partial<ListViewState>) {
+    setListView((prev) => ({
+      ...prev,
+      [tabKey]: {
+        ...prev[tabKey],
+        ...patch,
+      },
+    }));
+  }
 
   useEffect(() => {
     saveStorage(STORAGE_KEY.apiBase, apiBase);
@@ -340,6 +490,7 @@ function App() {
     if (tab === 'providers') refreshProviders();
     if (tab === 'session' && sessionId) refreshSessionTasks();
     if (tab === 'config') refreshConfig();
+    if (tab === 'files') refreshFiles();
   }, [tab]);
 
   async function notify(text: string, kind: 'ok' | 'err' = 'ok') {
@@ -365,7 +516,7 @@ function App() {
   async function refreshTasks() {
     const query = new URLSearchParams();
     if (taskStatus) query.set('status', taskStatus);
-    query.set('limit', String(taskLimit));
+    query.set('limit', '200');
     try {
       const data = await apiFetch<TaskItem[]>(apiBase, `/console/tasks?${query.toString()}`, {
         token,
@@ -507,6 +658,27 @@ function App() {
     }
   }
 
+  async function refreshFiles() {
+    try {
+      const data = await apiFetch<FileItem[]>(apiBase, `/console/files?tenantId=${encodeURIComponent(tenantId)}`, {
+        token,
+      });
+      setFiles(data);
+      const current = data.find((item) => item.fileId === selectedFileId) || data[0] || null;
+      setSelectedFile(current);
+      setSelectedFileId(current?.fileId || '');
+      setFileForm((prev) => current ? {
+        displayName: current.displayName || '',
+        description: current.description || '',
+        tags: current.tags || '',
+        enabled: current.enabled,
+      } : prev);
+    } catch (err) {
+      setFiles([]);
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
   async function saveProvider() {
     try {
       await apiFetch(apiBase, `/console/providers?tenantId=${encodeURIComponent(tenantId)}`, {
@@ -572,6 +744,76 @@ function App() {
     }
   }
 
+  async function uploadSelectedFiles(inputFiles: FileList | File[]) {
+    const list = Array.from(inputFiles);
+    if (!list.length) return;
+    try {
+      const formData = new FormData();
+      list.forEach((file) => formData.append('files', file));
+      formData.append('description', '');
+      formData.append('tags', '');
+      const data = await apiFetch<FileItem[]>(apiBase, `/console/files?tenantId=${encodeURIComponent(tenantId)}`, {
+        method: 'POST',
+        token,
+        tenantId,
+        body: formData,
+      });
+      await notify(`已上传 ${data.length} 个文件`, 'ok');
+      await refreshFiles();
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
+  async function saveFile() {
+    if (!selectedFile) return;
+    try {
+      await apiFetch(apiBase, `/console/files/${encodeURIComponent(selectedFile.fileId)}?tenantId=${encodeURIComponent(tenantId)}`, {
+        method: 'PUT',
+        token,
+        tenantId,
+        body: JSON.stringify(fileForm),
+      });
+      await notify('文件已更新', 'ok');
+      await refreshFiles();
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
+  async function deleteFile(fileId: string) {
+    try {
+      await apiFetch(apiBase, `/console/files/${encodeURIComponent(fileId)}?tenantId=${encodeURIComponent(tenantId)}`, {
+        method: 'DELETE',
+        token,
+        tenantId,
+      });
+      await notify('文件已删除', 'ok');
+      await refreshFiles();
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
+  async function downloadFile(file: FileItem) {
+    try {
+      const blob = await apiFetchBlob(apiBase, `/console/files/${encodeURIComponent(file.fileId)}/download?tenantId=${encodeURIComponent(tenantId)}`, {
+        token,
+        tenantId,
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.displayName || file.originalName || 'file';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
   async function resolveSkill() {
     const query = new URLSearchParams({ applicationId: skillResolveForm.applicationId });
     if (skillResolveForm.intent) query.set('intent', skillResolveForm.intent);
@@ -592,6 +834,20 @@ function App() {
     await refreshSkillVersions(skillKey);
   }
 
+  async function loadFileById(fileId: string) {
+    const current = files.find((item) => item.fileId === fileId) || null;
+    setSelectedFileId(fileId);
+    setSelectedFile(current);
+    if (current) {
+      setFileForm({
+        displayName: current.displayName || '',
+        description: current.description || '',
+        tags: current.tags || '',
+        enabled: current.enabled,
+      });
+    }
+  }
+
   async function reloadCurrentTab() {
     if (tab === 'tasks') return refreshTasks();
     if (tab === 'skills') {
@@ -601,6 +857,7 @@ function App() {
     if (tab === 'providers') return refreshProviders();
     if (tab === 'config') return refreshConfig();
     if (tab === 'session') return refreshSessionTasks();
+    if (tab === 'files') return refreshFiles();
   }
 
   function applySkillPreset(skillKey: string) {
@@ -625,6 +882,57 @@ function App() {
       baseUrl: preset.baseUrl,
       model: preset.model,
     }));
+  }
+
+  function renderListControls(
+    tabKey: ListTabKey,
+    total: number,
+    pageCount: number,
+    currentPage: number,
+    start: number,
+    end: number,
+    placeholder: string,
+  ) {
+    const state = listView[tabKey];
+    return (
+      <div className="list-controls">
+        <input
+          className="list-search"
+          value={state.search}
+          onChange={(e) => updateListView(tabKey, { search: e.target.value, page: 1 })}
+          placeholder={placeholder}
+        />
+        <select
+          value={state.pageSize}
+          onChange={(e) => updateListView(tabKey, { pageSize: Number(e.target.value), page: 1 })}
+        >
+          <option value={10}>每页 10 条</option>
+          <option value={20}>每页 20 条</option>
+          <option value={50}>每页 50 条</option>
+          <option value={100}>每页 100 条</option>
+        </select>
+        <div className="pager">
+          <span className="pager-info">
+            {total ? `${start + 1}-${end} / ${total}` : '0 / 0'}
+          </span>
+          <button
+            className="ghost"
+            disabled={currentPage <= 1}
+            onClick={() => updateListView(tabKey, { page: currentPage - 1 })}
+          >
+            上一页
+          </button>
+          <span className="pager-info">{currentPage} / {pageCount}</span>
+          <button
+            className="ghost"
+            disabled={currentPage >= pageCount}
+            onClick={() => updateListView(tabKey, { page: currentPage + 1 })}
+          >
+            下一页
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -656,10 +964,11 @@ function App() {
       </section>
 
       <nav className="tabs">
-        {(['tasks', 'skills', 'providers', 'session', 'config'] as TabKey[]).map((item) => (
+        {(['tasks', 'skills', 'files', 'providers', 'session', 'config'] as TabKey[]).map((item) => (
           <button key={item} className={item === tab ? 'tab active' : 'tab'} onClick={() => setTab(item)}>
             {item === 'tasks' && '任务记录'}
             {item === 'skills' && '能力中心'}
+            {item === 'files' && '文件中心'}
             {item === 'providers' && '模型设置'}
             {item === 'session' && '会话历史'}
             {item === 'config' && '平台信息'}
@@ -671,15 +980,10 @@ function App() {
         <section className="split">
           <div className="panel">
             <h3>任务列表</h3>
-            <div className="bar">
+            {renderListControls('tasks', taskView.filtered.length, taskView.pageCount, taskView.currentPage, taskView.start, taskView.end, '搜索记录编号、业务、场景、能力')}
+            <div className="bar" style={{ marginTop: 10 }}>
               <select value={taskStatus} onChange={(e) => setTaskStatus(e.target.value)}>
                 {TASK_STATUS_OPTIONS.map((item) => <option key={item.value || 'all'} value={item.value}>{item.label}</option>)}
-              </select>
-              <select value={taskLimit} onChange={(e) => setTaskLimit(Number(e.target.value))}>
-                <option value={20}>显示 20 条</option>
-                <option value={50}>显示 50 条</option>
-                <option value={100}>显示 100 条</option>
-                <option value={200}>显示 200 条</option>
               </select>
               <button className="primary" onClick={refreshTasks}>刷新列表</button>
             </div>
@@ -691,7 +995,7 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {tasks.map((task) => (
+                  {taskView.items.map((task) => (
                     <tr key={task.taskId}>
                       <td><code>{task.taskId}</code></td>
                       <td>{optionLabel(APPLICATION_OPTIONS, task.applicationId)}</td>
@@ -712,7 +1016,7 @@ function App() {
                   ))}
                 </tbody>
               </table>
-              {!tasks.length && <div className="empty">暂无记录</div>}
+              {!taskView.filtered.length && <div className="empty">暂无记录</div>}
             </div>
           </div>
 
@@ -746,6 +1050,7 @@ function App() {
         <section className="split">
           <div className="panel">
             <h3>能力列表</h3>
+            {renderListControls('skills', skillView.filtered.length, skillView.pageCount, skillView.currentPage, skillView.start, skillView.end, '搜索编号、名称、用途、版本')}
             <div className="table-wrap">
               <table>
                 <thead>
@@ -754,7 +1059,7 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {skills.map((item) => (
+                  {skillView.items.map((item) => (
                     <tr key={`${item.skillKey}-${item.version}`}>
                       <td><code>{item.skillKey}</code>{item.current ? <span className="chip">当前</span> : null}</td>
                       <td>{item.skillName}</td>
@@ -769,7 +1074,7 @@ function App() {
                   ))}
                 </tbody>
               </table>
-              {!skills.length && <div className="empty">当前空间还没有能力</div>}
+              {!skillView.filtered.length && <div className="empty">当前空间还没有能力</div>}
             </div>
 
             <h3 style={{ marginTop: 16 }}>版本历史</h3>
@@ -905,10 +1210,116 @@ function App() {
         </section>
       )}
 
+      {tab === 'files' && (
+        <section className="split">
+          <div className="panel">
+            <h3>上传文件</h3>
+            <div
+              className={dragActive ? 'dropzone active' : 'dropzone'}
+              onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                void uploadSelectedFiles(e.dataTransfer.files);
+              }}
+            >
+              <strong>拖动文件到这里</strong>
+              <span>支持多文件上传</span>
+              <div className="row-actions" style={{ marginTop: 12 }}>
+                <button className="primary" onClick={() => fileInputRef.current?.click()}>选择文件</button>
+                <button onClick={refreshFiles}>刷新列表</button>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) void uploadSelectedFiles(e.target.files);
+                  e.currentTarget.value = '';
+                }}
+              />
+            </div>
+
+            <h3 style={{ marginTop: 16 }}>文件列表</h3>
+            {renderListControls('files', fileView.filtered.length, fileView.pageCount, fileView.currentPage, fileView.start, fileView.end, '搜索文件名、标签、说明')}
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>名称</th><th>大小</th><th>状态</th><th>更新时间</th><th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fileView.items.map((item) => (
+                    <tr key={item.fileId} className={item.fileId === selectedFileId ? 'selected-row' : ''}>
+                      <td>
+                        <div><code>{item.displayName}</code></div>
+                        <div className="subtle">{item.originalName}</div>
+                      </td>
+                      <td>{formatBytes(item.sizeBytes)}</td>
+                      <td>{item.enabled ? '启用' : '停用'}</td>
+                      <td>{formatTime(item.updatedAt || item.uploadedAt)}</td>
+                      <td className="row-actions">
+                        <button className="ghost" onClick={() => loadFileById(item.fileId)}>编辑</button>
+                        <button className="ok" onClick={() => downloadFile(item)}>下载</button>
+                        <button className="danger" onClick={() => deleteFile(item.fileId)}>删除</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!fileView.filtered.length && <div className="empty">当前空间还没有文件</div>}
+            </div>
+          </div>
+
+          <div className="panel">
+            <h3>文件详情</h3>
+            {selectedFile ? (
+              <>
+                <div className="kv">
+                  <span className="k">文件编号</span><span><code>{selectedFile.fileId}</code></span>
+                  <span className="k">原始名称</span><span>{selectedFile.originalName}</span>
+                  <span className="k">显示名称</span><span>{selectedFile.displayName}</span>
+                  <span className="k">类型</span><span>{selectedFile.contentType || '-'}</span>
+                  <span className="k">大小</span><span>{formatBytes(selectedFile.sizeBytes)}</span>
+                  <span className="k">更新时间</span><span>{formatTime(selectedFile.updatedAt || selectedFile.uploadedAt)}</span>
+                </div>
+                <div style={{ marginTop: 14 }} className="stacked-form">
+                  <input
+                    value={fileForm.displayName}
+                    onChange={(e) => setFileForm((prev) => ({ ...prev, displayName: e.target.value }))}
+                    placeholder="显示名称"
+                  />
+                  <input
+                    value={fileForm.tags}
+                    onChange={(e) => setFileForm((prev) => ({ ...prev, tags: e.target.value }))}
+                    placeholder="标签"
+                  />
+                  <textarea
+                    value={fileForm.description}
+                    onChange={(e) => setFileForm((prev) => ({ ...prev, description: e.target.value }))}
+                    placeholder="文件说明"
+                  />
+                  <div className="bar">
+                    <label><input type="checkbox" checked={fileForm.enabled} onChange={(e) => setFileForm((prev) => ({ ...prev, enabled: e.target.checked }))} /> 启用</label>
+                    <button className="primary" onClick={saveFile}>保存修改</button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="empty">选择一个文件查看和编辑</div>
+            )}
+          </div>
+        </section>
+      )}
+
       {tab === 'providers' && (
         <section className="split">
           <div className="panel">
             <h3>模型列表</h3>
+            {renderListControls('providers', providerView.filtered.length, providerView.pageCount, providerView.currentPage, providerView.start, providerView.end, '搜索名称、模型、地址、类型')}
             <div className="table-wrap">
               <table>
                 <thead>
@@ -917,7 +1328,7 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {providers.map((item) => (
+                  {providerView.items.map((item) => (
                     <tr key={`${item.id}`}>
                       <td>{item.name}{item.defaultProvider ? <span className="chip">当前</span> : null}</td>
                       <td>{optionLabel(MODEL_PROVIDER_OPTIONS, item.providerType)}</td>
@@ -929,7 +1340,7 @@ function App() {
                 </tbody>
               </table>
             </div>
-            {!providers.length && <div className="empty">当前空间尚未设置模型</div>}
+            {!providerView.filtered.length && <div className="empty">当前空间尚未设置模型</div>}
           </div>
 
           <div className="panel">
@@ -973,6 +1384,7 @@ function App() {
             <input value={sessionId} onChange={(e) => setSessionId(e.target.value)} placeholder="会话编号" />
             <button className="primary" onClick={refreshSessionTasks}>查询历史</button>
           </div>
+          {renderListControls('session', sessionView.filtered.length, sessionView.pageCount, sessionView.currentPage, sessionView.start, sessionView.end, '搜索记录编号、场景、能力')}
           <div className="table-wrap">
             <table>
               <thead>
@@ -981,7 +1393,7 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {sessionTasks.map((item) => (
+                {sessionView.items.map((item) => (
                   <tr key={item.taskId}>
                     <td><code>{item.taskId}</code></td>
                     <td>{optionLabel(INTENT_OPTIONS, item.intent)}</td>
@@ -994,7 +1406,7 @@ function App() {
               </tbody>
             </table>
           </div>
-          {!sessionTasks.length && <div className="empty">该会话暂无记录</div>}
+          {!sessionView.filtered.length && <div className="empty">该会话暂无记录</div>}
         </section>
       )}
 

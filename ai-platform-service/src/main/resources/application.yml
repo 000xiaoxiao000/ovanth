@@ -32,6 +32,7 @@ platform:
   encryption-key: "${AI_PLATFORM_ENCRYPTION_KEY:}"
   frontend-url: "${AI_PLATFORM_FRONTEND_URL:http://localhost:5173}"
   cors-origins: "${AI_PLATFORM_CORS_ORIGINS:http://localhost:5173}"
+  file-storage-dir: "${AI_PLATFORM_FILE_STORAGE_DIR:./data/files}"
 
 tool-gateway:
   base-url: "${AI_TOOL_GATEWAY_BASE_URL:http://localhost:8899}"
