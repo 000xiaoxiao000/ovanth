@@ -1,0 +1,44 @@
+server:
+  port: 8898
+
+spring:
+  application:
+    name: ai-platform
+  datasource:
+    url: "${AI_PLATFORM_DB_URL:${SPRING_DATASOURCE_URL:jdbc:h2:mem:ai-platform;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1}}"
+    username: "${AI_PLATFORM_DB_USERNAME:${SPRING_DATASOURCE_USERNAME:traceiq}}"
+    password: "${AI_PLATFORM_DB_PASSWORD:${SPRING_DATASOURCE_PASSWORD:traceiq}}"
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: ai_platform
+    default-schema: ai_platform
+    create-schemas: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+
+ai:
+  # Bootstrap fallback only. Tenant providers configured in the console take precedence.
+  api-key: "${AI_PLATFORM_API_KEY:}"
+  base-url: "${AI_PLATFORM_BASE_URL:https://api.deepseek.com/v1}"
+  model: "${AI_PLATFORM_MODEL:deepseek-chat}"
+  max-tokens: "${AI_PLATFORM_MAX_TOKENS:8192}"
+  temperature: "${AI_PLATFORM_TEMPERATURE:0.7}"
+  timeout-seconds: "${AI_PLATFORM_TIMEOUT_SECONDS:120}"
+
+platform:
+  admin-token: "${AI_PLATFORM_ADMIN_TOKEN:}"
+  encryption-key: "${AI_PLATFORM_ENCRYPTION_KEY:}"
+  frontend-url: "${AI_PLATFORM_FRONTEND_URL:http://localhost:5173}"
+  cors-origins: "${AI_PLATFORM_CORS_ORIGINS:http://localhost:5173}"
+
+tool-gateway:
+  base-url: "${AI_TOOL_GATEWAY_BASE_URL:http://localhost:8899}"
+  tool-token: "${AI_TOOL_GATEWAY_TOKEN:local-ai-tool-token}"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
