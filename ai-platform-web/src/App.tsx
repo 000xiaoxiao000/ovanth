@@ -327,6 +327,8 @@ function App() {
     enabled: true,
     defaultSkill: true,
   });
+  const skillFormRef = useRef<HTMLDivElement | null>(null);
+  const [editingSkillVersion, setEditingSkillVersion] = useState('');
   const [bindingForm, setBindingForm] = useState({
     applicationId: 'default',
     intent: '',
@@ -841,7 +843,29 @@ function App() {
   async function loadSkillByKey(skillKey: string) {
     setSelectedSkillKey(skillKey);
     setSkillForm((prev) => ({ ...prev, skillKey }));
+    setEditingSkillVersion('');
     await refreshSkillVersions(skillKey);
+  }
+
+  async function editSkillVersion(item: SkillItem) {
+    setSkillForm((prev) => ({
+      ...prev,
+      skillKey: item.skillKey,
+      version: item.version,
+      skillName: item.skillName,
+      skillType: item.skillType,
+      description: item.description || '',
+      instruction: item.instruction || '',
+      toolPolicy: item.toolPolicy || '',
+      enabled: item.enabled,
+      defaultSkill: !!item.current,
+    }));
+    setSelectedSkillKey(item.skillKey);
+    setEditingSkillVersion(`${item.skillKey}@${item.version}`);
+    await notify(`正在编辑 ${item.skillKey}@${item.version}`, 'ok');
+    requestAnimationFrame(() => {
+      skillFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   async function loadFileById(fileId: string) {
@@ -1166,13 +1190,16 @@ function App() {
                 </thead>
                 <tbody>
                   {skillVersions.map((item) => (
-                    <tr key={`${item.skillKey}-${item.version}`}>
+                    <tr
+                      key={`${item.skillKey}-${item.version}`}
+                      className={editingSkillVersion === `${item.skillKey}@${item.version}` ? 'selected-row' : ''}
+                    >
                       <td><code>{item.version}</code>{item.current ? <span className="chip">当前</span> : null}</td>
                       <td>{item.enabled ? '启用' : '停用'}</td>
                       <td>{formatTime(item.publishedAt)}</td>
                       <td>{item.description || '-'}</td>
                       <td className="row-actions">
-                        <button className="ghost" onClick={() => setSkillForm((prev) => ({ ...prev, skillKey: item.skillKey, version: item.version, skillName: item.skillName, skillType: item.skillType, description: item.description || '', instruction: item.instruction || '', toolPolicy: item.toolPolicy || '', enabled: item.enabled, defaultSkill: !!item.current }))}>编辑</button>
+                        <button className="ghost" onClick={() => editSkillVersion(item)}>编辑</button>
                         <button className="ok" onClick={() => publishSkill(item.skillKey, item.version)}>设为当前</button>
                       </td>
                     </tr>
@@ -1210,8 +1237,8 @@ function App() {
           </div>
 
           <div className="stack">
-            <div className="panel">
-              <h3>新增或更新能力</h3>
+            <div className="panel" ref={skillFormRef}>
+              <h3>{editingSkillVersion ? `编辑能力 ${editingSkillVersion}` : '新增或更新能力'}</h3>
               <div className="bar">
                 <select value={skillForm.skillKey} onChange={(e) => applySkillPreset(e.target.value)}>
                   {skillChoiceOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
