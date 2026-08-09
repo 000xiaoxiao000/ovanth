@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@SuppressWarnings({"SqlResolve", "SqlNoDataSourceInspection"})
 public class ModelProviderRepository {
 
     private static final String TABLE = "ai_platform.model_provider";
@@ -45,22 +46,20 @@ public class ModelProviderRepository {
                 "SELECT COUNT(*) FROM " + TABLE + " WHERE tenant_id = ? AND name = ?",
                 Integer.class, tenantId, name);
         if (existing != null && existing > 0) {
-            jdbc.update("""
-                    UPDATE ai_platform.model_provider
-                    SET provider_type = ?, base_url = ?, model = ?,
-                        api_key_ciphertext = COALESCE(?, api_key_ciphertext),
-                        enabled = ?, is_default = ?, max_tokens = ?,
-                        temperature = ?, timeout_seconds = ?, updated_at = CURRENT_TIMESTAMP
-                    WHERE tenant_id = ? AND name = ?
-                    """, providerType, baseUrl, model, encryptedKey, enabled,
+            jdbc.update("UPDATE " + TABLE + " " +
+                            "SET provider_type = ?, base_url = ?, model = ?, " +
+                            "api_key_ciphertext = COALESCE(?, api_key_ciphertext), " +
+                            "enabled = ?, is_default = ?, max_tokens = ?, " +
+                            "temperature = ?, timeout_seconds = ?, updated_at = CURRENT_TIMESTAMP " +
+                            "WHERE tenant_id = ? AND name = ?",
+                    providerType, baseUrl, model, encryptedKey, enabled,
                     defaultProvider, maxTokens, temperature, timeoutSeconds, tenantId, name);
         } else {
-            jdbc.update("""
-                    INSERT INTO ai_platform.model_provider
-                        (tenant_id, name, provider_type, base_url, model, api_key_ciphertext,
-                         enabled, is_default, max_tokens, temperature, timeout_seconds, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                    """, tenantId, name, providerType, baseUrl, model, encryptedKey, enabled,
+            jdbc.update("INSERT INTO " + TABLE + " " +
+                            "(tenant_id, name, provider_type, base_url, model, api_key_ciphertext, " +
+                            "enabled, is_default, max_tokens, temperature, timeout_seconds, updated_at) " +
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                    tenantId, name, providerType, baseUrl, model, encryptedKey, enabled,
                     defaultProvider, maxTokens, temperature, timeoutSeconds);
         }
         if (defaultProvider) {

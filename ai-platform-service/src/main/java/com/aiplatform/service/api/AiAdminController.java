@@ -5,7 +5,6 @@ import com.aiplatform.service.config.AiProperties;
 import com.aiplatform.service.config.PlatformProperties;
 import com.aiplatform.service.config.ToolGatewayProperties;
 import com.aiplatform.service.model.AiDraft;
-import com.aiplatform.service.model.AiDraftStatus;
 import com.aiplatform.service.model.ModelProvider;
 import com.aiplatform.service.repository.AiDraftRepository;
 import com.aiplatform.service.security.RequestScopeFilter;
@@ -65,7 +64,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/tasks")
-    public ResponseEntity<List<Map<String, Object>>> listTasks(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<List<Map<String, Object>>> listTasks(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                                @RequestParam(required = false) String status,
                                                                @RequestParam(defaultValue = "50") int limit) {
         if (!authorized(token)) {
@@ -78,7 +77,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/tasks/{taskId}")
-    public ResponseEntity<Map<String, Object>> getTask(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<Map<String, Object>> getTask(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                        @PathVariable String taskId) {
         if (!authorized(token)) {
             return ResponseEntity.status(403).build();
@@ -89,7 +88,7 @@ public class AiAdminController {
     }
 
     @PostMapping("/tasks/{taskId}/confirm")
-    public ResponseEntity<Map<String, Object>> confirm(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<Map<String, Object>> confirm(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                        @PathVariable String taskId,
                                                        @RequestBody ConfirmBody body) {
         if (!authorized(token)) {
@@ -103,7 +102,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/sessions/{sessionId}/tasks")
-    public ResponseEntity<List<Map<String, Object>>> listSessionTasks(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<List<Map<String, Object>>> listSessionTasks(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                                       @PathVariable String sessionId,
                                                                       @RequestParam(defaultValue = "50") int limit) {
         if (!authorized(token)) {
@@ -118,7 +117,7 @@ public class AiAdminController {
 
     /** Read-only model and tool gateway configuration. The API key is never returned. */
     @GetMapping("/config")
-    public ResponseEntity<Map<String, Object>> config(@RequestHeader(ADMIN_TOKEN_HEADER) String token) {
+    public ResponseEntity<Map<String, Object>> config(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token) {
         if (!authorized(token)) {
             return ResponseEntity.status(403).build();
         }
@@ -143,7 +142,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/health")
-    public ResponseEntity<Map<String, Object>> health(@RequestHeader(ADMIN_TOKEN_HEADER) String token) {
+    public ResponseEntity<Map<String, Object>> health(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token) {
         if (!authorized(token)) {
             return ResponseEntity.status(403).build();
         }
@@ -155,7 +154,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/providers")
-    public ResponseEntity<List<ModelProvider>> providers(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<List<ModelProvider>> providers(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                          @RequestParam(required = false) String tenantId) {
         if (!authorized(token)) {
             return ResponseEntity.status(403).build();
@@ -166,7 +165,7 @@ public class AiAdminController {
     }
 
     @PostMapping("/providers")
-    public ResponseEntity<Map<String, Object>> saveProvider(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<Map<String, Object>> saveProvider(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                             @RequestParam(required = false) String tenantId,
                                                             @RequestBody ModelProviderService.ProviderCommand command) {
         if (!authorized(token)) {
@@ -179,7 +178,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/skills")
-    public ResponseEntity<List<Map<String, Object>>> skills(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<List<Map<String, Object>>> skills(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                             @RequestParam(required = false) String tenantId) {
         if (!authorized(token)) {
             return ResponseEntity.status(403).build();
@@ -190,7 +189,7 @@ public class AiAdminController {
     }
 
     @PostMapping("/skills")
-    public ResponseEntity<Map<String, Object>> saveSkill(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<Map<String, Object>> saveSkill(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                          @RequestParam(required = false) String tenantId,
                                                          @RequestBody SkillUpsertBody body) {
         if (!authorized(token)) {
@@ -205,7 +204,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/skills/{skillKey}/versions")
-    public ResponseEntity<List<Map<String, Object>>> skillVersions(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<List<Map<String, Object>>> skillVersions(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                                    @RequestParam(required = false) String tenantId,
                                                                    @PathVariable String skillKey) {
         if (!authorized(token)) {
@@ -218,7 +217,7 @@ public class AiAdminController {
     }
 
     @PostMapping("/skills/{skillKey}/publish")
-    public ResponseEntity<Map<String, Object>> publishSkill(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<Map<String, Object>> publishSkill(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                             @RequestParam(required = false) String tenantId,
                                                             @PathVariable String skillKey,
                                                             @RequestBody PublishSkillBody body) {
@@ -232,7 +231,7 @@ public class AiAdminController {
     }
 
     @GetMapping("/skill-bindings")
-    public ResponseEntity<List<Map<String, Object>>> skillBindings(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<List<Map<String, Object>>> skillBindings(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                                    @RequestParam(required = false) String tenantId,
                                                                    @RequestParam String applicationId) {
         if (!authorized(token)) {
@@ -245,7 +244,7 @@ public class AiAdminController {
     }
 
     @PostMapping("/skill-bindings")
-    public ResponseEntity<Map<String, Object>> saveSkillBinding(@RequestHeader(ADMIN_TOKEN_HEADER) String token,
+    public ResponseEntity<Map<String, Object>> saveSkillBinding(@RequestHeader(value = ADMIN_TOKEN_HEADER, required = false) String token,
                                                                 @RequestParam(required = false) String tenantId,
                                                                 @RequestBody SkillBindingBody body) {
         if (!authorized(token)) {

@@ -12,9 +12,11 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
+@SuppressWarnings({"SqlResolve", "SqlNoDataSourceInspection"})
 public class AiDraftRepository {
 
     private static final String TABLE = "ai_platform.ai_draft";
@@ -40,19 +42,19 @@ public class AiDraftRepository {
                 .findFirst();
     }
 
-    public java.util.List<AiDraft> findBySessionId(String sessionId, int limit) {
+    public List<AiDraft> findBySessionId(String sessionId, int limit) {
         RequestScope scope = RequestScopeFilter.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? AND session_id = ? ORDER BY created_at DESC LIMIT ?",
                 rowMapper(), scope.tenantId(), sessionId, limit);
     }
 
-    public java.util.List<AiDraft> listRecent(int limit) {
+    public List<AiDraft> listRecent(int limit) {
         RequestScope scope = RequestScopeFilter.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?",
                 rowMapper(), scope.tenantId(), limit);
     }
 
-    public java.util.List<AiDraft> findByStatus(String status, int limit) {
+    public List<AiDraft> findByStatus(String status, int limit) {
         RequestScope scope = RequestScopeFilter.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT ?",
                 rowMapper(), scope.tenantId(), status, limit);

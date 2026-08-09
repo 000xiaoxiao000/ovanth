@@ -511,6 +511,10 @@ function App() {
   }
 
   async function saveProvider() {
+    if (!token) {
+      await notify('请输入管理口令', 'err');
+      return;
+    }
     try {
       await apiFetch(apiBase, `/admin/providers?tenantId=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
