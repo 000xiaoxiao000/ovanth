@@ -1,6 +1,7 @@
 package com.aiplatform.service.security;
 
 import com.aiplatform.service.config.PlatformProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -16,11 +17,15 @@ import java.util.Base64;
 public class SecretProtector {
 
     private static final String CIPHER = "AES/GCM/NoPadding";
+    private static final String DATASOURCE_URL_PROPERTY = "spring.datasource.url";
     private final PlatformProperties properties;
+    private final Environment environment;
     private final SecureRandom random = new SecureRandom();
+    private final String runtimeEncryptionKey = generateRuntimeEncryptionKey();
 
-    public SecretProtector(PlatformProperties properties) {
+    public SecretProtector(PlatformProperties properties, Environment environment) {
         this.properties = properties;
+        this.environment = environment;
     }
 
     public String encrypt(String value) {
@@ -59,11 +64,26 @@ public class SecretProtector {
     }
 
     private SecretKeySpec key() throws Exception {
-        if (!StringUtils.hasText(properties.getEncryptionKey())) {
-            throw new IllegalStateException("AI_PLATFORM_ENCRYPTION_KEY is required for provider secrets");
+        String encryptionKey = properties.getEncryptionKey();
+        if (!StringUtils.hasText(encryptionKey)) {
+            encryptionKey = runtimeEncryptionKey();
         }
         byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(properties.getEncryptionKey().getBytes(StandardCharsets.UTF_8));
+                .digest(encryptionKey.getBytes(StandardCharsets.UTF_8));
         return new SecretKeySpec(digest, "AES");
+    }
+
+    private String runtimeEncryptionKey() {
+        String datasourceUrl = environment.getProperty(DATASOURCE_URL_PROPERTY, "");
+        if (datasourceUrl.startsWith("jdbc:h2:mem:")) {
+            return runtimeEncryptionKey;
+        }
+        throw new IllegalStateException("AI_PLATFORM_ENCRYPTION_KEY is required for provider secrets");
+    }
+
+    private static String generateRuntimeEncryptionKey() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

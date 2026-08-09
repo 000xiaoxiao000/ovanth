@@ -11,15 +11,6 @@ public class AiProperties {
     private Integer maxTokens = 4096;
     private Double temperature = 0.2;
     private Integer timeoutSeconds = 120;
-    private String adminToken;
-
-    public String getAdminToken() {
-        return adminToken;
-    }
-
-    public void setAdminToken(String adminToken) {
-        this.adminToken = adminToken;
-    }
 
     public String getApiKey() {
         return apiKey;

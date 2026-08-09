@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   apiFetch,
   BindingItem,
-  BootstrapTokenResponse,
   ConfigResponse,
   ProviderItem,
   SkillItem,
@@ -16,7 +15,7 @@ type TabKey = 'tasks' | 'skills' | 'providers' | 'session' | 'config';
 const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const STORAGE_KEY = {
   apiBase: 'ai-platform-api-base',
-  token: 'ai-platform-admin-token',
+  token: 'ai-platform-console-token',
   tenantId: 'ai-platform-tenant-id',
 };
 
@@ -219,9 +218,9 @@ function numberOptionLabel(options: Array<{ value: number; label: string }>, val
 function friendlyError(error: unknown) {
   const text = String(error).replace(/^Error:\s*/, '');
   if (text.includes('Failed to fetch')) return '连接不到平台服务，请确认服务已经启动';
-  if (text.includes('HTTP 401') || text.includes('Unauthorized')) return '管理口令不正确';
-  if (text.includes('HTTP 403') || text.includes('Forbidden')) return '当前账号没有操作权限';
-  if (text.includes('HTTP 409')) return '管理口令已经存在';
+  if (text.includes('HTTP 401') || text.includes('Unauthorized')) return '控制口令不正确';
+  if (text.includes('HTTP 403') || text.includes('Forbidden')) return '控制口令不匹配';
+  if (text.includes('HTTP 409')) return '控制口令已经存在';
   if (text.includes('HTTP 404') || text.includes('Not Found')) return '没有找到对应内容';
   if (text.includes('HTTP 500')) return '平台服务暂时异常，请稍后再试';
   return text || '操作失败';
@@ -364,12 +363,11 @@ function App() {
   }
 
   async function refreshTasks() {
-    if (!token) return;
     const query = new URLSearchParams();
     if (taskStatus) query.set('status', taskStatus);
     query.set('limit', String(taskLimit));
     try {
-      const data = await apiFetch<TaskItem[]>(apiBase, `/admin/tasks?${query.toString()}`, {
+      const data = await apiFetch<TaskItem[]>(apiBase, `/console/tasks?${query.toString()}`, {
         token,
         tenantId,
       });
@@ -382,22 +380,9 @@ function App() {
     }
   }
 
-  async function generateAdminToken() {
-    try {
-      const data = await apiFetch<BootstrapTokenResponse>(apiBase, '/admin/bootstrap-token', {
-        method: 'POST',
-      });
-      setToken(data.adminToken);
-      saveStorage(STORAGE_KEY.token, data.adminToken);
-      await notify('管理口令已生成', 'ok');
-    } catch (err) {
-      await notify(friendlyError(err), 'err');
-    }
-  }
-
   async function loadTask(taskId: string) {
     try {
-      const data = await apiFetch<TaskDetail>(apiBase, `/admin/tasks/${taskId}`, {
+      const data = await apiFetch<TaskDetail>(apiBase, `/console/tasks/${taskId}`, {
         token,
         tenantId,
       });
@@ -409,7 +394,7 @@ function App() {
 
   async function confirmTask(taskId: string, confirmed: boolean) {
     try {
-      await apiFetch(apiBase, `/admin/tasks/${taskId}/confirm`, {
+      await apiFetch(apiBase, `/console/tasks/${taskId}/confirm`, {
         method: 'POST',
         body: JSON.stringify({ confirmed }),
         token,
@@ -426,9 +411,9 @@ function App() {
   }
 
   async function refreshSessionTasks() {
-    if (!token || !sessionId) return;
+    if (!sessionId) return;
     try {
-      const data = await apiFetch<TaskItem[]>(apiBase, `/admin/sessions/${sessionId}/tasks?limit=50`, {
+      const data = await apiFetch<TaskItem[]>(apiBase, `/console/sessions/${sessionId}/tasks?limit=50`, {
         token,
         tenantId,
       });
@@ -440,9 +425,8 @@ function App() {
   }
 
   async function refreshSkills() {
-    if (!token) return;
     try {
-      const data = await apiFetch<SkillItem[]>(apiBase, `/admin/skills?tenantId=${encodeURIComponent(tenantId)}`, {
+      const data = await apiFetch<SkillItem[]>(apiBase, `/console/skills?tenantId=${encodeURIComponent(tenantId)}`, {
         token,
       });
       setSkills(data);
@@ -459,9 +443,9 @@ function App() {
   }
 
   async function refreshSkillVersions(skillKey: string) {
-    if (!token || !skillKey) return;
+    if (!skillKey) return;
     try {
-      const data = await apiFetch<SkillItem[]>(apiBase, `/admin/skills/${encodeURIComponent(skillKey)}/versions?tenantId=${encodeURIComponent(tenantId)}`, {
+      const data = await apiFetch<SkillItem[]>(apiBase, `/console/skills/${encodeURIComponent(skillKey)}/versions?tenantId=${encodeURIComponent(tenantId)}`, {
         token,
       });
       setSkillVersions(data);
@@ -488,11 +472,11 @@ function App() {
   }
 
   async function refreshBindings(applicationId = bindingForm.applicationId) {
-    if (!token || !applicationId) return;
+    if (!applicationId) return;
     try {
       const data = await apiFetch<BindingItem[]>(
         apiBase,
-        `/admin/skill-bindings?tenantId=${encodeURIComponent(tenantId)}&applicationId=${encodeURIComponent(applicationId)}`,
+        `/console/skill-bindings?tenantId=${encodeURIComponent(tenantId)}&applicationId=${encodeURIComponent(applicationId)}`,
         { token },
       );
       setBindings(data);
@@ -503,9 +487,8 @@ function App() {
   }
 
   async function refreshProviders() {
-    if (!token) return;
     try {
-      const data = await apiFetch<ProviderItem[]>(apiBase, `/admin/providers?tenantId=${encodeURIComponent(tenantId)}`, {
+      const data = await apiFetch<ProviderItem[]>(apiBase, `/console/providers?tenantId=${encodeURIComponent(tenantId)}`, {
         token,
       });
       setProviders(data);
@@ -516,9 +499,8 @@ function App() {
   }
 
   async function refreshConfig() {
-    if (!token) return;
     try {
-      const data = await apiFetch<ConfigResponse>(apiBase, '/admin/config', { token, tenantId });
+      const data = await apiFetch<ConfigResponse>(apiBase, '/console/config', { token, tenantId });
       setConfig(data);
     } catch (err) {
       await notify(friendlyError(err), 'err');
@@ -526,12 +508,8 @@ function App() {
   }
 
   async function saveProvider() {
-    if (!token) {
-      await notify('请输入管理口令', 'err');
-      return;
-    }
     try {
-      await apiFetch(apiBase, `/admin/providers?tenantId=${encodeURIComponent(tenantId)}`, {
+      await apiFetch(apiBase, `/console/providers?tenantId=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
         token,
         body: JSON.stringify(providerForm),
@@ -546,7 +524,7 @@ function App() {
 
   async function saveSkill() {
     try {
-      await apiFetch(apiBase, `/admin/skills?tenantId=${encodeURIComponent(tenantId)}`, {
+      await apiFetch(apiBase, `/console/skills?tenantId=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
         token,
         tenantId,
@@ -565,7 +543,7 @@ function App() {
 
   async function publishSkill(skillKey: string, version: string) {
     try {
-      await apiFetch(apiBase, `/admin/skills/${encodeURIComponent(skillKey)}/publish?tenantId=${encodeURIComponent(tenantId)}`, {
+      await apiFetch(apiBase, `/console/skills/${encodeURIComponent(skillKey)}/publish?tenantId=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
         token,
         tenantId,
@@ -581,7 +559,7 @@ function App() {
 
   async function saveBinding() {
     try {
-      await apiFetch(apiBase, `/admin/skill-bindings?tenantId=${encodeURIComponent(tenantId)}`, {
+      await apiFetch(apiBase, `/console/skill-bindings?tenantId=${encodeURIComponent(tenantId)}`, {
         method: 'POST',
         token,
         tenantId,
@@ -669,8 +647,7 @@ function App() {
 
       <section className="toolbar">
         <input value={apiBase} onChange={(e) => setApiBase(e.target.value)} placeholder="接口地址" />
-        <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="管理口令" type="password" />
-        <button onClick={generateAdminToken}>生成口令</button>
+        <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="控制口令（可选）" type="password" />
         <select value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
           {TENANT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>

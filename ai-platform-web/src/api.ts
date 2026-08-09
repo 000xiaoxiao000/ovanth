@@ -73,10 +73,6 @@ export type ConfigResponse = {
   };
 };
 
-export type BootstrapTokenResponse = {
-  adminToken: string;
-};
-
 export type SkillResolveResponse = {
   resolved: boolean;
   tenantId?: string;
@@ -96,7 +92,7 @@ export async function apiFetch<T>(baseUrl: string, path: string, options: FetchO
   const url = `${baseUrl}${path}`;
   const headers = new Headers(options.headers);
   if (options.token) {
-    headers.set('X-Admin-Token', options.token);
+    headers.set('X-Console-Token', options.token);
   }
   headers.set('Content-Type', 'application/json');
   if (options.tenantId) {

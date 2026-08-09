@@ -16,7 +16,7 @@ public class WebController {
         this.platformProperties = platformProperties;
     }
 
-    @GetMapping({"/", "/admin"})
+    @GetMapping({"/", "/console"})
     public Map<String, Object> home() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", "ai-platform");

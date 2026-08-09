@@ -37,9 +37,12 @@
 - `AI_PLATFORM_DB_URL`
 - `AI_PLATFORM_DB_USERNAME`
 - `AI_PLATFORM_DB_PASSWORD`
-- `AI_PLATFORM_ADMIN_TOKEN`
 - `AI_PLATFORM_ENCRYPTION_KEY`
 - `AI_PLATFORM_API_KEY`（仅作为启动兜底）
+
+可选安全配置：
+
+- `AI_PLATFORM_CONSOLE_TOKEN`：设置后控制台请求必须携带相同的 `X-Console-Token`；未设置时控制台接口默认开放，便于本地和内网独立部署。
 
 数据库用户需要先在 PostgreSQL 中创建，并使用与启动环境一致的密码。密码不再提供默认值，避免应用使用错误密码连接数据库：
 
@@ -100,8 +103,8 @@ Content-Type: application/json
 
 - 后端服务：`ai-platform-service`，默认端口 `8898`
 - 前端控制台：`ai-platform-web`，默认端口 `5173`
-- 管理接口使用 `X-Admin-Token`，Provider 密钥永不返回前端
-- 未设置 `AI_PLATFORM_ADMIN_TOKEN` 时，可在本机控制台点击“生成口令”创建一次性运行口令；重启后会变化
+- 设置 `AI_PLATFORM_CONSOLE_TOKEN` 后，控制台请求使用 `X-Console-Token` 校验；Provider 密钥永不返回前端
+- 未设置 `AI_PLATFORM_CONSOLE_TOKEN` 时，控制台接口不做口令校验
 - 前端通过 `VITE_API_BASE_URL` 连接后端，开发时也可以直接用 Vite 代理
 
 技能相关接口：
@@ -110,12 +113,12 @@ Content-Type: application/json
 - `GET /api/ai/skills/{skillKey}`
 - `GET /api/ai/skills/{skillKey}/versions`
 - `GET /api/ai/skills/resolve`
-- `GET /api/admin/skills`
-- `POST /api/admin/skills`
-- `GET /api/admin/skills/{skillKey}/versions`
-- `POST /api/admin/skills/{skillKey}/publish`
-- `GET /api/admin/skill-bindings`
-- `POST /api/admin/skill-bindings`
+- `GET /api/console/skills`
+- `POST /api/console/skills`
+- `GET /api/console/skills/{skillKey}/versions`
+- `POST /api/console/skills/{skillKey}/publish`
+- `GET /api/console/skill-bindings`
+- `POST /api/console/skill-bindings`
 
 客户端 SDK 支持 `submit(..., skillKey, skillVersion, context)`、`execute(..., skillKey, skillVersion, context)` 和技能查询接口。
 
@@ -133,10 +136,15 @@ npm run dev
 
 ```bash
 export JAVA_HOME=/Library/Java/JavaVirtualMachines/openjdk-21.jdk/Contents/Home
-export AI_PLATFORM_ADMIN_TOKEN='change-me'
 export AI_PLATFORM_ENCRYPTION_KEY='a-long-random-secret'
 mvn clean install
 java -jar ai-platform-service/target/ai-platform-service-0.1.0-SNAPSHOT.jar
+```
+
+如需为控制台启用口令校验，再额外设置：
+
+```bash
+export AI_PLATFORM_CONSOLE_TOKEN='change-me'
 ```
 
 PostgreSQL 使用独立的 `ai_platform` schema，Flyway 迁移位于 `ai-platform-service/src/main/resources/db/migration/`。
