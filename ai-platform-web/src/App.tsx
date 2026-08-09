@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   apiFetch,
   BindingItem,
+  BootstrapTokenResponse,
   ConfigResponse,
   ProviderItem,
   SkillItem,
@@ -220,6 +221,7 @@ function friendlyError(error: unknown) {
   if (text.includes('Failed to fetch')) return '连接不到平台服务，请确认服务已经启动';
   if (text.includes('HTTP 401') || text.includes('Unauthorized')) return '管理口令不正确';
   if (text.includes('HTTP 403') || text.includes('Forbidden')) return '当前账号没有操作权限';
+  if (text.includes('HTTP 409')) return '管理口令已经存在';
   if (text.includes('HTTP 404') || text.includes('Not Found')) return '没有找到对应内容';
   if (text.includes('HTTP 500')) return '平台服务暂时异常，请稍后再试';
   return text || '操作失败';
@@ -375,6 +377,19 @@ function App() {
       if (data.length && !taskDetail) {
         await loadTask(data[0].taskId);
       }
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
+  async function generateAdminToken() {
+    try {
+      const data = await apiFetch<BootstrapTokenResponse>(apiBase, '/admin/bootstrap-token', {
+        method: 'POST',
+      });
+      setToken(data.adminToken);
+      saveStorage(STORAGE_KEY.token, data.adminToken);
+      await notify('管理口令已生成', 'ok');
     } catch (err) {
       await notify(friendlyError(err), 'err');
     }
@@ -655,6 +670,7 @@ function App() {
       <section className="toolbar">
         <input value={apiBase} onChange={(e) => setApiBase(e.target.value)} placeholder="接口地址" />
         <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="管理口令" type="password" />
+        <button onClick={generateAdminToken}>生成口令</button>
         <select value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
           {TENANT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>

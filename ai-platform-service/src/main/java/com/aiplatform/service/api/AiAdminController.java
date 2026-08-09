@@ -14,6 +14,7 @@ import com.aiplatform.service.skill.SkillCatalogService;
 import com.aiplatform.service.skill.SkillDefinition;
 import com.aiplatform.service.skill.SkillRepository;
 import com.aiplatform.service.tool.ToolGatewayClient;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,7 +32,7 @@ import java.util.Map;
 
 /**
  * ai-platform management API. All endpoints require {@code X-Admin-Token}.
- * When no admin token is configured, a runtime token is generated and logged on startup.
+ * When no admin token is configured, localhost may bootstrap one runtime token.
  */
 @RestController
 @RequestMapping("/api/admin")
@@ -61,6 +62,18 @@ public class AiAdminController {
         this.toolGatewayClient = toolGatewayClient;
         this.providerService = providerService;
         this.skillCatalogService = skillCatalogService;
+    }
+
+    @PostMapping("/bootstrap-token")
+    public ResponseEntity<Map<String, Object>> bootstrapToken(HttpServletRequest request) {
+        if (platformProperties.hasAdminToken()) {
+            return ResponseEntity.status(409).body(Map.of("error", "admin token already exists"));
+        }
+        if (!isLocalRequest(request)) {
+            return ResponseEntity.status(403).body(Map.of("error", "admin token bootstrap is only allowed from localhost"));
+        }
+        String adminToken = platformProperties.generateRuntimeAdminToken();
+        return ResponseEntity.ok(Map.of("adminToken", adminToken));
     }
 
     @GetMapping("/tasks")
@@ -262,6 +275,13 @@ public class AiAdminController {
         return StringUtils.hasText(platformProperties.getAdminToken())
                 && StringUtils.hasText(token)
                 && platformProperties.getAdminToken().equals(token.trim());
+    }
+
+    private boolean isLocalRequest(HttpServletRequest request) {
+        String remoteAddr = request.getRemoteAddr();
+        return "127.0.0.1".equals(remoteAddr)
+                || "0:0:0:0:0:0:0:1".equals(remoteAddr)
+                || "::1".equals(remoteAddr);
     }
 
     private int clamp(int limit) {

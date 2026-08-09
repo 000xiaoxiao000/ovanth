@@ -73,6 +73,10 @@ export type ConfigResponse = {
   };
 };
 
+export type BootstrapTokenResponse = {
+  adminToken: string;
+};
+
 export type SkillResolveResponse = {
   resolved: boolean;
   tenantId?: string;
