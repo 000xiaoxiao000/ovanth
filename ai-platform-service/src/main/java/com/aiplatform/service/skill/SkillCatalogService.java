@@ -3,6 +3,7 @@ package com.aiplatform.service.skill;
 import com.aiplatform.service.model.AiTaskRequest;
 import com.aiplatform.service.security.RequestScope;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
@@ -47,6 +48,22 @@ public class SkillCatalogService {
             throw new IllegalArgumentException("skillKey and version are required");
         }
         repository.publishSkill(scopeTenant(tenantId), skillKey.trim(), version.trim());
+    }
+
+    @Transactional
+    public void setSkillEnabled(String tenantId, String skillKey, String version, boolean enabled) {
+        if (!StringUtils.hasText(skillKey) || !StringUtils.hasText(version)) {
+            throw new IllegalArgumentException("skillKey and version are required");
+        }
+        repository.setSkillEnabled(scopeTenant(tenantId), skillKey.trim(), version.trim(), enabled);
+    }
+
+    @Transactional
+    public void deleteSkillVersion(String tenantId, String skillKey, String version) {
+        if (!StringUtils.hasText(skillKey) || !StringUtils.hasText(version)) {
+            throw new IllegalArgumentException("skillKey and version are required");
+        }
+        repository.deleteSkillVersion(scopeTenant(tenantId), skillKey.trim(), version.trim());
     }
 
     public void saveBinding(String tenantId, SkillRepository.SkillBindingCommand command) {

@@ -121,10 +121,89 @@ public class SkillRepository {
                 tenantId, skillKey, version);
     }
 
+    public void setSkillEnabled(String tenantId, String skillKey, String version, boolean enabled) {
+        Integer updated = jdbc.update("UPDATE " + SKILL_TABLE + " " +
+                        "SET enabled = ?, updated_at = CURRENT_TIMESTAMP " +
+                        "WHERE tenant_id = ? AND skill_key = ? AND version = ?",
+                enabled, tenantId, skillKey, version);
+        if (updated == null || updated == 0) {
+            throw new IllegalArgumentException("skill version not found: " + skillKey + "@" + version);
+        }
+        if (!enabled) {
+            promoteReplacementIfCurrentDisabled(tenantId, skillKey, version);
+        }
+    }
+
+    public void deleteSkillVersion(String tenantId, String skillKey, String version) {
+        SkillDefinition target = jdbc.query("SELECT * FROM " + SKILL_TABLE + " " +
+                        "WHERE tenant_id = ? AND skill_key = ? AND version = ? " +
+                        "LIMIT 1",
+                this::mapSkill, tenantId, skillKey, version)
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("skill version not found: " + skillKey + "@" + version));
+
+        SkillDefinition replacement = null;
+        if (target.defaultSkill()) {
+            replacement = jdbc.query("SELECT * FROM " + SKILL_TABLE + " " +
+                            "WHERE tenant_id = ? AND skill_key = ? AND version <> ? " +
+                            "ORDER BY enabled DESC, updated_at DESC, id DESC " +
+                            "LIMIT 1",
+                    this::mapSkill, tenantId, skillKey, version)
+                    .stream()
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        jdbc.update("DELETE FROM " + SKILL_TABLE + " WHERE tenant_id = ? AND skill_key = ? AND version = ?",
+                tenantId, skillKey, version);
+
+        if (replacement != null) {
+            jdbc.update("UPDATE " + SKILL_TABLE + " SET is_default = TRUE, published_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP " +
+                            "WHERE tenant_id = ? AND skill_key = ? AND version = ?",
+                    tenantId, skillKey, replacement.version());
+            return;
+        }
+
+        Integer remaining = jdbc.queryForObject("SELECT COUNT(*) FROM " + SKILL_TABLE + " WHERE tenant_id = ? AND skill_key = ?",
+                Integer.class, tenantId, skillKey);
+        if (remaining == null || remaining == 0) {
+            jdbc.update("DELETE FROM " + BINDING_TABLE + " WHERE tenant_id = ? AND skill_key = ?", tenantId, skillKey);
+        }
+    }
+
     public List<SkillDefinition> listSkillVersions(String tenantId, String skillKey) {
         return jdbc.query("SELECT * FROM " + SKILL_TABLE + " " +
                 "WHERE tenant_id = ? AND skill_key = ? " +
                 "ORDER BY is_default DESC, created_at DESC", this::mapSkill, tenantId, skillKey);
+    }
+
+    private void promoteReplacementIfCurrentDisabled(String tenantId, String skillKey, String version) {
+        SkillDefinition disabledCurrent = jdbc.query("SELECT * FROM " + SKILL_TABLE + " " +
+                        "WHERE tenant_id = ? AND skill_key = ? AND version = ? AND is_default = TRUE " +
+                        "LIMIT 1",
+                this::mapSkill, tenantId, skillKey, version)
+                .stream()
+                .findFirst()
+                .orElse(null);
+        if (disabledCurrent == null) {
+            return;
+        }
+        SkillDefinition replacement = jdbc.query("SELECT * FROM " + SKILL_TABLE + " " +
+                        "WHERE tenant_id = ? AND skill_key = ? AND version <> ? AND enabled = TRUE " +
+                        "ORDER BY updated_at DESC, id DESC " +
+                        "LIMIT 1",
+                this::mapSkill, tenantId, skillKey, version)
+                .stream()
+                .findFirst()
+                .orElse(null);
+        if (replacement == null) {
+            return;
+        }
+        jdbc.update("UPDATE " + SKILL_TABLE + " SET is_default = FALSE, updated_at = CURRENT_TIMESTAMP " +
+                "WHERE tenant_id = ? AND skill_key = ?", tenantId, skillKey);
+        jdbc.update("UPDATE " + SKILL_TABLE + " SET is_default = TRUE, published_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP " +
+                "WHERE tenant_id = ? AND skill_key = ? AND version = ?", tenantId, skillKey, replacement.version());
     }
 
     public List<SkillBinding> listBindings(String tenantId, String applicationId) {

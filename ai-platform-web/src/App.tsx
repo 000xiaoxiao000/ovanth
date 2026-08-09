@@ -599,9 +599,11 @@ function App() {
         await refreshSkillVersions(data[0].skillKey);
         await refreshBindings(bindingForm.applicationId);
       }
+      return data;
     } catch (err) {
       setSkills([]);
       await notify(friendlyError(err), 'err');
+      return [];
     }
   }
 
@@ -627,10 +629,15 @@ function App() {
           defaultSkill: !!current.current,
         }));
         setSelectedSkillKey(current.skillKey);
+      } else {
+        setSelectedSkillKey((currentKey) => currentKey === skillKey ? '' : currentKey);
+        setEditingSkillVersion((currentEditing) => currentEditing.startsWith(`${skillKey}@`) ? '' : currentEditing);
       }
+      return data;
     } catch (err) {
       setSkillVersions([]);
       await notify(friendlyError(err), 'err');
+      return [];
     }
   }
 
@@ -736,6 +743,63 @@ function App() {
       await notify('版本已切换', 'ok');
       await refreshSkills();
       await refreshSkillVersions(skillKey);
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
+  async function setSkillEnabled(item: SkillItem, enabled: boolean) {
+    try {
+      await apiFetch(
+        apiBase,
+        `/console/skills/${encodeURIComponent(item.skillKey)}/versions/${encodeURIComponent(item.version)}/enabled?tenantId=${encodeURIComponent(tenantId)}`,
+        {
+          method: 'PUT',
+          token,
+          tenantId,
+          body: JSON.stringify({ enabled }),
+        },
+      );
+      await notify(enabled ? '能力已启用' : '能力已停用', 'ok');
+      await refreshSkills();
+      await refreshSkillVersions(item.skillKey);
+      await refreshBindings(bindingForm.applicationId);
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    }
+  }
+
+  async function deleteSkillVersion(item: SkillItem) {
+    if (!window.confirm(`确定删除 ${item.skillKey}@${item.version} 吗？删除最后一个版本会同时清理相关业务绑定。`)) {
+      return;
+    }
+    try {
+      await apiFetch(
+        apiBase,
+        `/console/skills/${encodeURIComponent(item.skillKey)}/versions/${encodeURIComponent(item.version)}?tenantId=${encodeURIComponent(tenantId)}`,
+        {
+          method: 'DELETE',
+          token,
+          tenantId,
+        },
+      );
+      await notify('能力版本已删除', 'ok');
+      setEditingSkillVersion((current) => current === `${item.skillKey}@${item.version}` ? '' : current);
+      const updatedSkills = await refreshSkills();
+      const skillStillExists = updatedSkills.some((skill) => skill.skillKey === item.skillKey);
+      if (skillStillExists) {
+        await refreshSkillVersions(item.skillKey);
+      } else {
+        const nextSkill = updatedSkills[0];
+        if (nextSkill) {
+          await refreshSkillVersions(nextSkill.skillKey);
+        } else {
+          setSkillVersions([]);
+          applySkillPreset(SKILL_PRESETS[0].value);
+          setSelectedSkillKey('');
+        }
+      }
+      await refreshBindings(bindingForm.applicationId);
     } catch (err) {
       await notify(friendlyError(err), 'err');
     }
@@ -1171,7 +1235,9 @@ function App() {
                       <td>{item.enabled ? '启用' : '停用'}</td>
                       <td className="row-actions">
                         <button className="ghost" onClick={() => loadSkillByKey(item.skillKey)}>版本</button>
+                        <button className="ghost" onClick={() => setSkillEnabled(item, !item.enabled)}>{item.enabled ? '停用' : '启用'}</button>
                         <button className="ok" onClick={() => publishSkill(item.skillKey, item.version)}>设为当前</button>
+                        <button className="danger" onClick={() => deleteSkillVersion(item)}>删除</button>
                       </td>
                     </tr>
                   ))}
@@ -1200,7 +1266,9 @@ function App() {
                       <td>{item.description || '-'}</td>
                       <td className="row-actions">
                         <button className="ghost" onClick={() => editSkillVersion(item)}>编辑</button>
+                        <button className="ghost" onClick={() => setSkillEnabled(item, !item.enabled)}>{item.enabled ? '停用' : '启用'}</button>
                         <button className="ok" onClick={() => publishSkill(item.skillKey, item.version)}>设为当前</button>
+                        <button className="danger" onClick={() => deleteSkillVersion(item)}>删除</button>
                       </td>
                     </tr>
                   ))}

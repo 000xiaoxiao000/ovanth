@@ -246,6 +246,35 @@ public class AiConsoleController {
         return ResponseEntity.ok(Map.of("published", true, "tenantId", scopeTenant, "skillKey", skillKey, "version", body.version()));
     }
 
+    @PutMapping("/skills/{skillKey}/versions/{version}/enabled")
+    public ResponseEntity<Map<String, Object>> setSkillEnabled(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                               @RequestParam(required = false) String tenantId,
+                                                               @PathVariable String skillKey,
+                                                               @PathVariable String version,
+                                                               @RequestBody SkillEnabledBody body) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId)
+                ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        skillCatalogService.setSkillEnabled(scopeTenant, skillKey, version, body.enabled());
+        return ResponseEntity.ok(Map.of("enabled", body.enabled(), "tenantId", scopeTenant, "skillKey", skillKey, "version", version));
+    }
+
+    @DeleteMapping("/skills/{skillKey}/versions/{version}")
+    public ResponseEntity<Map<String, Object>> deleteSkillVersion(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                                  @RequestParam(required = false) String tenantId,
+                                                                  @PathVariable String skillKey,
+                                                                  @PathVariable String version) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId)
+                ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        skillCatalogService.deleteSkillVersion(scopeTenant, skillKey, version);
+        return ResponseEntity.ok(Map.of("deleted", true, "tenantId", scopeTenant, "skillKey", skillKey, "version", version));
+    }
+
     @GetMapping("/skill-bindings")
     public ResponseEntity<List<Map<String, Object>>> skillBindings(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
                                                                    @RequestParam(required = false) String tenantId,
@@ -499,6 +528,9 @@ public class AiConsoleController {
     }
 
     public record PublishSkillBody(String version) {
+    }
+
+    public record SkillEnabledBody(boolean enabled) {
     }
 
     public record FileUpdateBody(String displayName, String description, String tags, boolean enabled) {
