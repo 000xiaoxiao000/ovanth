@@ -5,6 +5,9 @@ import {
   BindingItem,
   ConfigResponse,
   FileItem,
+  FileSkillImportItem,
+  FileSkillPreviewItem,
+  FileSkillPreviewResponse,
   ProviderItem,
   SkillItem,
   SkillResolveResponse,
@@ -346,6 +349,9 @@ function App() {
     enabled: true,
   });
   const [dragActive, setDragActive] = useState(false);
+  const [skillImportPreview, setSkillImportPreview] = useState<FileSkillPreviewItem[]>([]);
+  const [skillImportSelection, setSkillImportSelection] = useState<Record<string, boolean>>({});
+  const [skillImporting, setSkillImporting] = useState(false);
   const [providerForm, setProviderForm] = useState({
     name: 'default',
     providerType: 'OPENAI_COMPATIBLE',
@@ -435,6 +441,10 @@ function App() {
     const page = pageSlice(filtered, listView.providers.page, listView.providers.pageSize);
     return { filtered, ...page };
   }, [providers, listView.providers]);
+
+  const skillImportSelectedCount = useMemo(() => {
+    return skillImportPreview.filter((item) => skillImportSelection[String(item.index)] ?? (item.valid && item.suggestedSelected)).length;
+  }, [skillImportPreview, skillImportSelection]);
 
   const sessionView = useMemo(() => {
     const filtered = sessionTasks.filter((item) => matchesSearch([
@@ -838,6 +848,8 @@ function App() {
     const current = files.find((item) => item.fileId === fileId) || null;
     setSelectedFileId(fileId);
     setSelectedFile(current);
+    setSkillImportPreview([]);
+    setSkillImportSelection({});
     if (current) {
       setFileForm({
         displayName: current.displayName || '',
@@ -845,6 +857,73 @@ function App() {
         tags: current.tags || '',
         enabled: current.enabled,
       });
+    }
+  }
+
+  async function previewSkillImport(file: FileItem) {
+    try {
+      setSkillImporting(true);
+      setSelectedFileId(file.fileId);
+      setSelectedFile(file);
+      const data = await apiFetch<FileSkillPreviewResponse>(
+        apiBase,
+        `/console/files/${encodeURIComponent(file.fileId)}/skill-preview?tenantId=${encodeURIComponent(tenantId)}`,
+        { token, tenantId },
+      );
+      setSkillImportPreview(data.items || []);
+      setSkillImportSelection(Object.fromEntries((data.items || []).map((item) => [
+        String(item.index),
+        item.valid && item.suggestedSelected,
+      ])));
+      await notify(`已解析 ${data.items?.length || 0} 个能力候选`, 'ok');
+    } catch (err) {
+      setSkillImportPreview([]);
+      setSkillImportSelection({});
+      await notify(friendlyError(err), 'err');
+    } finally {
+      setSkillImporting(false);
+    }
+  }
+
+  async function importSelectedSkills() {
+    if (!selectedFile) return;
+    const items: FileSkillImportItem[] = skillImportPreview
+      .filter((item) => skillImportSelection[String(item.index)] ?? (item.valid && item.suggestedSelected))
+      .map((item) => ({
+        selected: true,
+        skillKey: item.skillKey,
+        skillName: item.skillName,
+        skillType: item.skillType,
+        description: item.description || null,
+        instruction: item.instruction || null,
+        toolPolicy: item.toolPolicy || null,
+        version: item.version,
+        enabled: item.enabled,
+        defaultSkill: item.defaultSkill,
+      }));
+    if (!items.length) {
+      await notify('请选择至少一个能力候选', 'err');
+      return;
+    }
+    try {
+      setSkillImporting(true);
+      const data = await apiFetch<{ imported: number }>(
+        apiBase,
+        `/console/files/${encodeURIComponent(selectedFile.fileId)}/skill-import?tenantId=${encodeURIComponent(tenantId)}`,
+        {
+          method: 'POST',
+          token,
+          tenantId,
+          body: JSON.stringify({ items }),
+        },
+      );
+      await notify(`已导入 ${data.imported} 个能力`, 'ok');
+      await refreshSkills();
+      await refreshSkillVersions(skillForm.skillKey);
+    } catch (err) {
+      await notify(friendlyError(err), 'err');
+    } finally {
+      setSkillImporting(false);
     }
   }
 
@@ -1263,6 +1342,7 @@ function App() {
                       <td>{formatTime(item.updatedAt || item.uploadedAt)}</td>
                       <td className="row-actions">
                         <button className="ghost" onClick={() => loadFileById(item.fileId)}>编辑</button>
+                        <button className="ghost" onClick={() => previewSkillImport(item)}>{skillImporting ? '解析中' : '导入能力'}</button>
                         <button className="ok" onClick={() => downloadFile(item)}>下载</button>
                         <button className="danger" onClick={() => deleteFile(item.fileId)}>删除</button>
                       </td>
@@ -1307,6 +1387,53 @@ function App() {
                     <button className="primary" onClick={saveFile}>保存修改</button>
                   </div>
                 </div>
+                <h3 style={{ marginTop: 16 }}>导入到能力中心</h3>
+                <div className="bar">
+                  <button className="primary" onClick={() => previewSkillImport(selectedFile)} disabled={skillImporting}>
+                    {skillImporting ? '解析中' : '预览导入'}
+                  </button>
+                  <button onClick={() => { setSkillImportPreview([]); setSkillImportSelection({}); }}>清空预览</button>
+                  <button className="ok" onClick={importSelectedSkills} disabled={!skillImportPreview.length || skillImporting}>
+                    导入选中项
+                  </button>
+                  <span className="subtle">已选 {skillImportSelectedCount} 项</span>
+                </div>
+                {skillImportPreview.length ? (
+                  <div className="table-wrap" style={{ marginTop: 10 }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>选中</th><th>编号</th><th>名称</th><th>用途</th><th>版本</th><th>状态</th><th>说明</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {skillImportPreview.map((item) => {
+                          const checked = skillImportSelection[String(item.index)] ?? (item.valid && item.suggestedSelected);
+                          return (
+                            <tr key={`${item.index}-${item.skillKey}`}>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={!item.valid}
+                                  onChange={(e) => setSkillImportSelection((prev) => ({ ...prev, [String(item.index)]: e.target.checked }))}
+                                />
+                              </td>
+                              <td><code>{item.skillKey}</code></td>
+                              <td>{item.skillName}</td>
+                              <td>{optionLabel(SKILL_TYPE_OPTIONS, item.skillType)}</td>
+                              <td>{item.version}</td>
+                              <td>{item.valid ? '可导入' : '需要修正'}</td>
+                              <td>{item.reason || item.description || '-'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="empty" style={{ paddingTop: 8 }}>先点击“预览导入”解析文件内容</div>
+                )}
               </>
             ) : (
               <div className="empty">选择一个文件查看和编辑</div>

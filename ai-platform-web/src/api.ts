@@ -73,6 +73,41 @@ export type FileItem = {
   storagePath?: string;
 };
 
+export type FileSkillPreviewItem = {
+  index: number;
+  skillKey: string;
+  skillName: string;
+  skillType: string;
+  description?: string | null;
+  instruction?: string | null;
+  toolPolicy?: string | null;
+  version: string;
+  enabled: boolean;
+  defaultSkill: boolean;
+  valid: boolean;
+  reason?: string | null;
+  suggestedSelected: boolean;
+};
+
+export type FileSkillPreviewResponse = {
+  fileId: string;
+  fileName: string;
+  items: FileSkillPreviewItem[];
+};
+
+export type FileSkillImportItem = {
+  selected: boolean;
+  skillKey: string;
+  skillName: string;
+  skillType: string;
+  description?: string | null;
+  instruction?: string | null;
+  toolPolicy?: string | null;
+  version: string;
+  enabled: boolean;
+  defaultSkill: boolean;
+};
+
 export type ConfigResponse = {
   model: {
     baseUrl: string;
@@ -150,4 +185,24 @@ export async function apiFetchBlob(baseUrl: string, path: string, options: Fetch
     throw new Error(body || `HTTP ${res.status}`);
   }
   return await res.blob();
+}
+
+export async function apiFetchText(baseUrl: string, path: string, options: FetchOptions = {}) {
+  const url = `${baseUrl}${path}`;
+  const headers = new Headers(options.headers);
+  if (options.token) {
+    headers.set('X-Console-Token', options.token);
+  }
+  if (options.tenantId) {
+    headers.set('X-Tenant-Id', options.tenantId);
+  }
+  const res = await fetch(url, {
+    ...options,
+    headers,
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(body || `HTTP ${res.status}`);
+  }
+  return await res.text();
 }

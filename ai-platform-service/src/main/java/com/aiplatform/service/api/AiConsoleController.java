@@ -8,6 +8,7 @@ import com.aiplatform.service.model.AiDraft;
 import com.aiplatform.service.model.AiFile;
 import com.aiplatform.service.model.ModelProvider;
 import com.aiplatform.service.file.AiFileService;
+import com.aiplatform.service.file.AiFileSkillImportService;
 import com.aiplatform.service.repository.AiDraftRepository;
 import com.aiplatform.service.security.RequestScopeFilter;
 import com.aiplatform.service.service.ModelProviderService;
@@ -53,6 +54,7 @@ public class AiConsoleController {
     private final ToolGatewayProperties toolGatewayProperties;
     private final AiDraftRepository repository;
     private final AiFileService fileService;
+    private final AiFileSkillImportService fileSkillImportService;
     private final ToolGatewayClient toolGatewayClient;
     private final ModelProviderService providerService;
     private final SkillCatalogService skillCatalogService;
@@ -62,6 +64,7 @@ public class AiConsoleController {
                              ToolGatewayProperties toolGatewayProperties,
                              AiDraftRepository repository,
                              AiFileService fileService,
+                             AiFileSkillImportService fileSkillImportService,
                              ToolGatewayClient toolGatewayClient,
                              ModelProviderService providerService,
                              SkillCatalogService skillCatalogService) {
@@ -70,6 +73,7 @@ public class AiConsoleController {
         this.toolGatewayProperties = toolGatewayProperties;
         this.repository = repository;
         this.fileService = fileService;
+        this.fileSkillImportService = fileSkillImportService;
         this.toolGatewayClient = toolGatewayClient;
         this.providerService = providerService;
         this.skillCatalogService = skillCatalogService;
@@ -358,6 +362,37 @@ public class AiConsoleController {
                 .body(resource);
     }
 
+    @GetMapping("/files/{fileId}/skill-preview")
+    public ResponseEntity<Map<String, Object>> previewSkillImport(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                                 @RequestParam(required = false) String tenantId,
+                                                                 @PathVariable String fileId) throws java.io.IOException {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        AiFileSkillImportService.PreviewResult preview = fileSkillImportService.preview(scopeTenant, fileId);
+        return ResponseEntity.ok(Map.of(
+                "fileId", preview.fileId(),
+                "fileName", preview.fileName(),
+                "items", preview.items()));
+    }
+
+    @PostMapping("/files/{fileId}/skill-import")
+    public ResponseEntity<Map<String, Object>> importSkills(@RequestHeader(value = CONSOLE_TOKEN_HEADER, required = false) String token,
+                                                            @RequestParam(required = false) String tenantId,
+                                                            @PathVariable String fileId,
+                                                            @RequestBody SkillImportBody body) {
+        if (!authorized(token)) {
+            return ResponseEntity.status(403).build();
+        }
+        String scopeTenant = StringUtils.hasText(tenantId) ? tenantId.trim() : RequestScopeFilter.current().tenantId();
+        AiFileSkillImportService.ImportResult result = fileSkillImportService.importSelected(scopeTenant, fileId, body.items());
+        return ResponseEntity.ok(Map.of(
+                "imported", result.importedCount(),
+                "fileId", result.fileId(),
+                "items", result.items()));
+    }
+
     private boolean authorized(String token) {
         if (!StringUtils.hasText(platformProperties.getConsoleToken())) {
             return true;
@@ -467,5 +502,8 @@ public class AiConsoleController {
     }
 
     public record FileUpdateBody(String displayName, String description, String tags, boolean enabled) {
+    }
+
+    public record SkillImportBody(List<AiFileSkillImportService.ImportCommand> items) {
     }
 }
