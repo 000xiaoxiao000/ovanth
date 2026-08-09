@@ -31,7 +31,7 @@ import java.util.Map;
 
 /**
  * ai-platform management API. All endpoints require {@code X-Admin-Token}.
- * When no admin token is configured, the management API is disabled.
+ * When no admin token is configured, a runtime token is generated and logged on startup.
  */
 @RestController
 @RequestMapping("/api/admin")

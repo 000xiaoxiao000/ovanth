@@ -101,6 +101,7 @@ Content-Type: application/json
 - 后端服务：`ai-platform-service`，默认端口 `8898`
 - 前端控制台：`ai-platform-web`，默认端口 `5173`
 - 管理接口使用 `X-Admin-Token`，Provider 密钥永不返回前端
+- 未设置 `AI_PLATFORM_ADMIN_TOKEN` 时，后端会自动生成一次性运行口令并打印到启动日志；重启后会变化
 - 前端通过 `VITE_API_BASE_URL` 连接后端，开发时也可以直接用 Vite 代理
 
 技能相关接口：
