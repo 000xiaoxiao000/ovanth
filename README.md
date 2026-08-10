@@ -1,4 +1,4 @@
-# AI Platform
+# Ovanth
 
 一个不包含领域业务代码的通用 AI 基础平台。平台负责模型访问、Provider 配置、通用能力调用、运行记录、会话聚合、工具网关和业务技能；前端控制台单独工程维护，业务应用负责自己的 Prompt、输入数据、输出 Schema 和最终业务写回。
 
@@ -6,7 +6,7 @@
 
 ```text
 业务应用
-  -> ai-platform-client / HTTP API
+  -> ovanth-client / HTTP API
   -> tenant + user scope
   -> application / capability / session
   -> model provider or tool gateway
@@ -34,44 +34,44 @@
 
 必须使用环境变量或密钥系统管理：
 
-- `AI_PLATFORM_DB_URL`
-- `AI_PLATFORM_DB_USERNAME`
-- `AI_PLATFORM_DB_PASSWORD`
-- `AI_PLATFORM_ENCRYPTION_KEY`
-- `AI_PLATFORM_API_KEY`（仅作为启动兜底）
+- `OVANTH_DB_URL`
+- `OVANTH_DB_USERNAME`
+- `OVANTH_DB_PASSWORD`
+- `OVANTH_ENCRYPTION_KEY`
+- `OVANTH_API_KEY`（仅作为启动兜底）
 
 可选安全配置：
 
-- `AI_PLATFORM_CONSOLE_TOKEN`：设置后控制台请求必须携带相同的 `X-Console-Token`；未设置时控制台接口默认开放，便于本地和内网独立部署。
+- `OVANTH_CONSOLE_TOKEN`：设置后控制台请求必须携带相同的 `X-Console-Token`；未设置时控制台接口默认开放，便于本地和内网独立部署。
 
 数据库用户需要先在 PostgreSQL 中创建，并使用与启动环境一致的密码。密码不再提供默认值，避免应用使用错误密码连接数据库：
 
 ```sql
-CREATE USER ai_platform WITH PASSWORD 'replace-with-a-strong-password';
-CREATE DATABASE ai_platform OWNER ai_platform;
+CREATE USER ovanth WITH PASSWORD 'replace-with-a-strong-password';
+CREATE DATABASE ovanth OWNER ovanth;
 ```
 
 如果用户或数据库已经存在，可执行：
 
 ```sql
-ALTER ROLE ai_platform WITH PASSWORD 'replace-with-a-strong-password';
-GRANT ALL PRIVILEGES ON DATABASE ai_platform TO ai_platform;
+ALTER ROLE ovanth WITH PASSWORD 'replace-with-a-strong-password';
+GRANT ALL PRIVILEGES ON DATABASE ovanth TO ovanth;
 ```
 
 也可以使用项目提供的初始化脚本（需要本机已安装 `psql` 和 `createdb`，并且当前 PostgreSQL 管理员允许密码登录）：
 
 ```bash
-export AI_PLATFORM_DB_PASSWORD='replace-with-a-strong-password'
+export OVANTH_DB_PASSWORD='replace-with-a-strong-password'
 export PGPASSWORD='postgres-admin-password'
 ./scripts/init-postgresql.sh
 ```
 
-启动前设置数据库连接信息（`SPRING_DATASOURCE_*` 也支持，但 `AI_PLATFORM_DB_*` 优先）：
+启动前设置数据库连接信息（`SPRING_DATASOURCE_*` 也支持，但 `OVANTH_DB_*` 优先）：
 
 ```bash
-export AI_PLATFORM_DB_URL='jdbc:postgresql://127.0.0.1:5432/ai_platform'
-export AI_PLATFORM_DB_USERNAME='ai_platform'
-export AI_PLATFORM_DB_PASSWORD='replace-with-a-strong-password'
+export OVANTH_DB_URL='jdbc:postgresql://127.0.0.1:5432/ovanth'
+export OVANTH_DB_USERNAME='ovanth'
+export OVANTH_DB_PASSWORD='replace-with-a-strong-password'
 ```
 
 生产环境中，认证网关应注入 `X-Tenant-Id` 和 `X-User-Id`。平台当前按这些请求头建立作用域，不把它们当作独立认证机制。
@@ -101,10 +101,10 @@ Content-Type: application/json
 
 前后端分离：
 
-- 后端服务：`ai-platform-service`，默认端口 `8898`
-- 前端控制台：`ai-platform-web`，默认端口 `5173`
-- 设置 `AI_PLATFORM_CONSOLE_TOKEN` 后，控制台请求使用 `X-Console-Token` 校验；Provider 密钥永不返回前端
-- 未设置 `AI_PLATFORM_CONSOLE_TOKEN` 时，控制台接口不做口令校验
+- 后端服务：`ovanth-service`，默认端口 `8898`
+- 前端控制台：`ovanth-web`，默认端口 `5173`
+- 设置 `OVANTH_CONSOLE_TOKEN` 后，控制台请求使用 `X-Console-Token` 校验；Provider 密钥永不返回前端
+- 未设置 `OVANTH_CONSOLE_TOKEN` 时，控制台接口不做口令校验
 - 前端通过 `VITE_API_BASE_URL` 连接后端，开发时也可以直接用 Vite 代理
 
 技能相关接口：
@@ -125,7 +125,7 @@ Content-Type: application/json
 前端控制台：
 
 ```bash
-cd ai-platform-web
+cd ovanth-web
 npm install
 npm run dev
 ```
@@ -136,15 +136,15 @@ npm run dev
 
 ```bash
 export JAVA_HOME=/Library/Java/JavaVirtualMachines/openjdk-21.jdk/Contents/Home
-export AI_PLATFORM_ENCRYPTION_KEY='a-long-random-secret'
+export OVANTH_ENCRYPTION_KEY='a-long-random-secret'
 mvn clean install
-java -jar ai-platform-service/target/ai-platform-service-0.1.0-SNAPSHOT.jar
+java -jar ovanth-service/target/ovanth-service-0.1.0-SNAPSHOT.jar
 ```
 
 如需为控制台启用口令校验，再额外设置：
 
 ```bash
-export AI_PLATFORM_CONSOLE_TOKEN='change-me'
+export OVANTH_CONSOLE_TOKEN='change-me'
 ```
 
-PostgreSQL 使用独立的 `ai_platform` schema，Flyway 迁移位于 `ai-platform-service/src/main/resources/db/migration/`。
+PostgreSQL 使用独立的 `ovanth` schema，Flyway 迁移位于 `ovanth-service/src/main/resources/db/migration/`。

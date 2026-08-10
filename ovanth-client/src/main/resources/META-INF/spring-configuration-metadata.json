@@ -1,0 +1,38 @@
+{
+  "properties": [
+    {
+      "name": "ovanth.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of the standalone AI platform service.",
+      "defaultValue": "http://localhost:8898"
+    },
+    {
+      "name": "ovanth.connect-timeout-ms",
+      "type": "java.lang.Integer",
+      "description": "Connection timeout for AI platform requests in milliseconds.",
+      "defaultValue": 2000
+    },
+    {
+      "name": "ovanth.read-timeout-ms",
+      "type": "java.lang.Integer",
+      "description": "Read timeout for AI platform requests in milliseconds.",
+      "defaultValue": 120000
+    },
+    {
+      "name": "ovanth.tenant-id",
+      "type": "java.lang.String",
+      "description": "Tenant scope sent to the standalone AI platform.",
+      "defaultValue": "default"
+    },
+    {
+      "name": "ovanth.user-id",
+      "type": "java.lang.String",
+      "description": "Optional user scope sent to the standalone AI platform."
+    },
+    {
+      "name": "ovanth.tool-token",
+      "type": "java.lang.String",
+      "description": "Token used by the AI platform tool gateway."
+    }
+  ]
+}

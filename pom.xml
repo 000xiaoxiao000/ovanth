@@ -11,16 +11,16 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.aiplatform</groupId>
-    <artifactId>ai-platform</artifactId>
+    <groupId>com.ovanth</groupId>
+    <artifactId>ovanth</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>ai-platform</name>
+    <name>ovanth</name>
     <description>Standalone AI draft and orchestration platform, reusable across any business</description>
 
     <modules>
-        <module>ai-platform-service</module>
-        <module>ai-platform-client</module>
+        <module>ovanth-service</module>
+        <module>ovanth-client</module>
     </modules>
 
     <properties>
