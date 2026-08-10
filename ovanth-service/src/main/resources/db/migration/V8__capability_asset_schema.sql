@@ -83,6 +83,9 @@ CREATE INDEX IF NOT EXISTS idx_ai_skill_binding_v2_lookup
     ON ovanth.ai_skill_binding_v2 (tenant_id, application_id, intent, enabled, priority);
 
 -- 3. ai_file 原地加列（存储可插拔 + 两阶段落库 + 校验）
+-- 兼容：V6 老表 storage_path 为 NOT NULL，但新代码两阶段落库（PENDING 先入库）不写该老列，
+-- 过渡期必须放宽为可空，否则新上传触发 NULL not allowed。V10 再真正 DROP storage_path。
+ALTER TABLE ovanth.ai_file ALTER COLUMN storage_path DROP NOT NULL;
 ALTER TABLE ovanth.ai_file ADD COLUMN IF NOT EXISTS storage_type     VARCHAR(32)  DEFAULT 'LOCAL';
 ALTER TABLE ovanth.ai_file ADD COLUMN IF NOT EXISTS relative_path    VARCHAR(1024);
 ALTER TABLE ovanth.ai_file ADD COLUMN IF NOT EXISTS checksum_sha256  VARCHAR(64);
