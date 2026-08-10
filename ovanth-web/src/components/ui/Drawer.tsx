@@ -48,14 +48,14 @@ export function Drawer({
         className="absolute right-0 top-0 flex h-full animate-slide-in-right flex-col border-l border-line bg-surface shadow-modal"
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
-          <div>
-            {title ? <h2 className="text-lg font-semibold text-ink-900">{title}</h2> : null}
-            {description ? <p className="mt-1 text-sm text-ink-500">{description}</p> : null}
+          <div className="min-w-0 flex-1">
+            {title ? <h2 className="truncate text-lg font-semibold text-ink-900">{title}</h2> : null}
+            {description ? <p className="mt-1 text-sm text-ink-500 break-words">{description}</p> : null}
           </div>
           <IconButton icon={<CloseIcon size={16} />} label="关闭" onClick={onClose} />
         </header>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-4 min-w-0 break-words">{children}</div>
 
         {footer ? (
           <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3.5">

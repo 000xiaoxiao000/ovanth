@@ -62,7 +62,7 @@ public class CapabilityCommandService {
         }
     }
 
-    /** 保存新版本（DRAFT）；版本已存在且为 DRAFT/ARCHIVED 时可原地更新内容，PUBLISHED 禁止修改。 */
+    /** 保存版本；控制台保存同一版本时允许更新内容，发布状态由 publish 参数决定。 */
     @Transactional
     public void saveVersion(String tenantId, String skillKey, CapabilityVersionUpsertRequest req) {
         if (req == null) {
@@ -94,10 +94,22 @@ public class CapabilityCommandService {
         Optional<CapabilityVersion> existing = versionRepository.findBySkillAndVersion(capability.id(), version);
         if (existing.isPresent()) {
             CapabilityVersion current = existing.get();
-            if (current.status() == VersionStatus.PUBLISHED) {
-                throw new IllegalArgumentException("published version cannot be modified: " + skillKey + "@" + version);
-            }
-            versionRepository.updateContent(draft);
+            versionRepository.updateContent(new CapabilityVersion(
+                    current.id(),
+                    draft.tenantId(),
+                    draft.skillId(),
+                    draft.version(),
+                    current.status(),
+                    draft.instruction(),
+                    draft.toolPolicy(),
+                    draft.flowConfig(),
+                    draft.changeNote(),
+                    draft.sourceType(),
+                    draft.sourceFileId(),
+                    draft.sourceDigest(),
+                    current.createdAt(),
+                    current.updatedAt(),
+                    current.publishedAt()));
         } else {
             versionRepository.insert(draft);
         }

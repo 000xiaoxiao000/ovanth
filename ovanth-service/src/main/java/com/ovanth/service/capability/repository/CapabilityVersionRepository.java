@@ -19,7 +19,7 @@ import java.util.Optional;
 
 /**
  * 能力版本仓储（设计 §10.1）。操作 {@code ovanth.ai_skill_version}。
- * 版本内容准不可变：PUBLISHED 后禁止 updateContent（服务层强制）。
+ * 控制台保存同一版本时可更新内容；发布状态单独由状态接口维护。
  */
 @Repository
 @SuppressWarnings({"SqlResolve", "SqlNoDataSourceInspection"})

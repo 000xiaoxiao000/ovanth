@@ -100,17 +100,17 @@ export function Modal({
       >
         {(title || description) && (
           <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
-            <div>
-              {title ? <h2 className="text-lg font-semibold text-ink-900">{title}</h2> : null}
+            <div className="min-w-0 flex-1">
+              {title ? <h2 className="truncate text-lg font-semibold text-ink-900">{title}</h2> : null}
               {description ? (
-                <p className="mt-1 text-sm text-ink-500">{description}</p>
+                <p className="mt-1 text-sm text-ink-500 break-words">{description}</p>
               ) : null}
             </div>
             <IconButton icon={<CloseIcon size={16} />} label="关闭" onClick={onClose} />
           </header>
         )}
 
-        <div className="px-5 py-4">{children}</div>
+        <div className="min-w-0 overflow-auto px-5 py-4 break-words">{children}</div>
 
         {footer ? (
           <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">

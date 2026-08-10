@@ -69,7 +69,7 @@ export function CodeBlock({
         </button>
       ) : null}
       <pre
-        className="overflow-auto rounded border border-line bg-subtle px-3.5 py-3 font-mono text-sm leading-5 text-ink-700"
+        className="overflow-auto rounded border border-line bg-subtle px-3.5 py-3 font-mono text-sm leading-5 text-ink-700 whitespace-pre-wrap break-all"
         style={{ maxHeight }}
       >
         {content}

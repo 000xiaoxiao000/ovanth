@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
@@ -7,9 +7,10 @@ import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import {
   SKILL_TYPE_OPTIONS,
-  SKILL_VERSION_OPTIONS,
+  buildVersionOptions,
   type Option,
 } from '@/constants/options';
+import type { CapabilityVersionSummary } from '@/api';
 import type { SkillFormValue } from '@/services/skillService';
 
 export type SkillFormProps = {
@@ -19,6 +20,8 @@ export type SkillFormProps = {
   onPresetChange: (skillKey: string) => void;
   onSubmit: () => void;
   skillOptions: Option[];
+  /** 当前能力已存在的版本列表（来自 versions 接口），用于动态生成版本下拉 */
+  existingVersions?: CapabilityVersionSummary[];
   submitting?: boolean;
 };
 
@@ -28,10 +31,17 @@ export type SkillFormProps = {
  * 通过 forwardRef 暴露容器节点，供「编辑」时 scrollIntoView 定位。
  */
 export const SkillForm = forwardRef<HTMLDivElement, SkillFormProps>(function SkillForm(
-  { value, onChange, onPresetChange, onSubmit, skillOptions, submitting = false },
+  { value, onChange, onPresetChange, onSubmit, skillOptions, existingVersions = [], submitting = false },
   ref,
 ) {
   const isFlow = value.skillType === 'FLOW';
+  // 版本下拉：当前能力的已有版本（标"已存在"）+ v1/v2/v3 兜底；表单 value 不在列表里则加"自定义"项
+  const versionOptions = buildVersionOptions(
+    existingVersions.map((item) => ({ version: item.version, status: item.status })),
+    value.version,
+  );
+  const versionListId = useId();
+
   return (
     <div ref={ref} className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -66,17 +76,24 @@ export const SkillForm = forwardRef<HTMLDivElement, SkillFormProps>(function Ski
             ))}
           </Select>
         </Field>
-        <Field label="版本">
-          <Select
+        <Field
+          label="版本"
+          hint="可直接下拉选择已有版本，或自由输入自定义版本号（如 v2.1、2025-08-10）"
+        >
+          {/* datalist + 普通 input：允许下拉选择已有版本，也允许自由输入 */}
+          <Input
             value={value.version}
-            onChange={(event) => onChange({ version: event.target.value })}
-          >
-            {SKILL_VERSION_OPTIONS.map((option) => (
+            placeholder="v1"
+            list={versionListId}
+            onChange={(event) => onChange({ version: event.target.value.trim() })}
+          />
+          <datalist id={versionListId}>
+            {versionOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </Select>
+          </datalist>
         </Field>
       </div>
 

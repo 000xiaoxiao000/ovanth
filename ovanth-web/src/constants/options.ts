@@ -173,7 +173,10 @@ export const FIELD_LABELS: Record<string, string> = {
   error: '异常信息',
 };
 
-/** 能力版本下拉（照抄原实现的硬编码 v1/v2/v3） */
+/**
+ * 默认版本下拉（兜底）。当 skillVersions 还没回来时给个 v1/v2/v3，
+ * 实际使用处（SkillForm）应基于已有版本 + 当前表单 value 计算最终 options。
+ */
 export const SKILL_VERSION_OPTIONS: Option[] = [
   { value: 'v1', label: '版本 1' },
   { value: 'v2', label: '版本 2' },
@@ -185,6 +188,36 @@ export const SKILL_RESOLVE_VERSION_OPTIONS: Option[] = [
   { value: '', label: '使用当前版本' },
   ...SKILL_VERSION_OPTIONS,
 ];
+
+/**
+ * 把已有版本列表合并成下拉选项：
+ * - 已存在：label 与 Option 形态为「v3（已存在）」；
+ * - 不存在但被占用过（如 v1 v2）：也作为兜底展示，label 仅版本号；
+ * - 表单当前 value 尚未在列表里：额外追加「自定义」项。
+ */
+export function buildVersionOptions(
+  existing: Array<{ version: string; status?: string }>,
+  currentValue?: string,
+): Option[] {
+  const seen = new Set<string>();
+  const options: Option[] = [];
+  for (const item of existing) {
+    if (seen.has(item.version)) continue;
+    seen.add(item.version);
+    const tag = item.status === 'ARCHIVED' ? '已归档' : '已存在';
+    options.push({ value: item.version, label: `${item.version}（${tag}）` });
+  }
+  // 默认兜底：v1/v2/v3（仅当用户尚未自定义时给提示）
+  for (const fallback of SKILL_VERSION_OPTIONS) {
+    if (seen.has(fallback.value)) continue;
+    seen.add(fallback.value);
+    options.push(fallback);
+  }
+  if (currentValue && !seen.has(currentValue)) {
+    options.unshift({ value: currentValue, label: `${currentValue}（自定义）` });
+  }
+  return options;
+}
 
 export const PAGE_SIZE_OPTIONS: NumberOption[] = [
   { value: 10, label: '每页 10 条' },

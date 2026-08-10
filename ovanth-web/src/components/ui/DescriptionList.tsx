@@ -35,7 +35,7 @@ export function DescriptionList({ items, columns = 1, className }: DescriptionLi
             item.span && columns === 2 && 'md:col-span-2',
           )}
         >
-          <dt className="w-[92px] shrink-0 text-sm text-ink-500">{item.label}</dt>
+          <dt className="w-[92px] shrink-0 truncate text-sm text-ink-500">{item.label}</dt>
           <dd className="min-w-0 flex-1 break-words text-base text-ink-900">{item.value}</dd>
         </div>
       ))}

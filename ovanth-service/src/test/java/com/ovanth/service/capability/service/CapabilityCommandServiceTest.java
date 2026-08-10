@@ -5,6 +5,7 @@ import com.ovanth.service.capability.domain.CapabilityKind;
 import com.ovanth.service.capability.domain.CapabilityVersion;
 import com.ovanth.service.capability.domain.VersionStatus;
 import com.ovanth.service.capability.domain.exception.VersionNotFoundException;
+import com.ovanth.service.capability.dto.CapabilityVersionUpsertRequest;
 import com.ovanth.service.capability.repository.CapabilityRepository;
 import com.ovanth.service.capability.repository.CapabilityVersionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -82,6 +84,23 @@ class CapabilityCommandServiceTest {
 
         assertThatThrownBy(() -> commandService.publish("default", "skill_a", "v9"))
                 .isInstanceOf(VersionNotFoundException.class);
+    }
+
+    @Test
+    void saveExistingPublishedVersionUpdatesContent() {
+        Capability capability = capability("skill_a", 100L);
+        CapabilityVersion target = version(100L, "v1", VersionStatus.PUBLISHED);
+        when(catalogService.findByKeyOrThrow("default", "skill_a")).thenReturn(capability);
+        when(versionRepository.findBySkillAndVersion(10L, "v1")).thenReturn(Optional.of(target));
+
+        commandService.saveVersion("default", "skill_a",
+                new CapabilityVersionUpsertRequest("v1", "新指令", null, null, null,
+                        null, null, null, false));
+
+        verify(versionRepository).updateContent(argThat(v ->
+                v.id().equals(100L)
+                        && v.status() == VersionStatus.PUBLISHED
+                        && "新指令".equals(v.instruction())));
     }
 
     @Test

@@ -1,8 +1,9 @@
 import type { CapabilitySummary } from '@/api';
-import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { IconButton } from '@/components/ui/IconButton';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { LayersIcon, PowerIcon, TrashIcon } from '@/components/ui/icons';
 import { SKILL_TYPE_OPTIONS } from '@/constants/options';
 import { optionLabel } from '@/lib/format';
 
@@ -36,7 +37,8 @@ export function SkillTable({
           <code className="truncate font-mono text-sm text-ink-900" title={row.skillKey}>
             {row.skillKey}
           </code>
-          {row.currentVersion ? <Chip>当前 v{row.currentVersion}</Chip> : null}
+          {/* currentVersion 后端已带 v 前缀（如 "v2"），不要重复拼接 */}
+          {row.currentVersion ? <Chip>当前 {row.currentVersion}</Chip> : null}
         </div>
       ),
     },
@@ -70,36 +72,37 @@ export function SkillTable({
       nowrap: true,
       render: (row) => (
         <div className="flex items-center justify-end gap-1.5">
-          <Button
+          <IconButton
             size="sm"
+            icon={<LayersIcon size={14} />}
+            label="查看版本"
             variant="ghost"
             onClick={(event) => {
               event.stopPropagation();
               onOpenVersions(row.skillKey);
             }}
-          >
-            版本
-          </Button>
-          <Button
+          />
+          <IconButton
             size="sm"
+            icon={<PowerIcon size={14} />}
+            label={row.enabled ? '停用能力' : '启用能力'}
             variant="ghost"
             onClick={(event) => {
               event.stopPropagation();
               onToggleEnabled(row, !row.enabled);
             }}
-          >
-            {row.enabled ? '停用' : '启用'}
-          </Button>
-          <Button
+          />
+          <IconButton
             size="sm"
-            variant="danger"
+            icon={<TrashIcon size={14} />}
+            label="删除能力"
+            variant="ghost"
+            className="text-danger hover:bg-danger-soft hover:text-danger"
             onClick={(event) => {
               event.stopPropagation();
               onDelete(row);
             }}
-          >
-            删除
-          </Button>
+          />
         </div>
       ),
     },
@@ -114,6 +117,8 @@ export function SkillTable({
       loading={loading}
       empty={empty}
       size="sm"
+      stickyHeader
+      maxHeight={430}
     />
   );
 }

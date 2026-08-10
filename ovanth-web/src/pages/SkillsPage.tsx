@@ -3,14 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import type { BindingItem, CapabilitySummary, CapabilityVersionSummary, SkillResolveResponse } from '@/api';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { SearchBar } from '@/components/ui/SearchBar';
+import { ListFilterBar } from '@/components/ui/ListFilterBar';
+import { Select } from '@/components/ui/Select';
 import { BindingForm } from '@/components/business/BindingForm';
 import { BindingTable } from '@/components/business/BindingTable';
 import { SkillForm } from '@/components/business/SkillForm';
 import { SkillResolvePanel } from '@/components/business/SkillResolvePanel';
 import { SkillTable } from '@/components/business/SkillTable';
 import { SkillVersionTable } from '@/components/business/SkillVersionTable';
-import { PAGE_SIZE_OPTIONS, SKILL_PRESETS, type Option } from '@/constants/options';
+import { PAGE_SIZE_OPTIONS, SKILL_PRESETS, SKILL_TYPE_OPTIONS, type Option } from '@/constants/options';
 import { useConsole } from '@/context/ConsoleContext';
 import { usePageRefresh } from '@/context/PageRefreshContext';
 import { useToast } from '@/context/ToastContext';
@@ -338,7 +339,21 @@ export function SkillsPage() {
     });
   }, [ctx, resolveForm, run]);
 
-  const view = useListView<CapabilitySummary>('skills', skills, (item) => [
+  // tab 状态：'all' | 'enabled' | 'disabled'，初始全部（替代原本只能搜索的体验）
+  const [statusTab, setStatusTab] = useState<'all' | 'enabled' | 'disabled'>('all');
+  // 用途过滤
+  const [typeFilter, setTypeFilter] = useState<string>('');
+
+  // 在 useListView 的 search 之前先按 tab + type 过滤，剩下的交给 useListView 做模糊匹配 + 分页
+  const preFiltered = useMemo<CapabilitySummary[]>(() => {
+    let list = skills;
+    if (statusTab === 'enabled') list = list.filter((item) => item.enabled);
+    if (statusTab === 'disabled') list = list.filter((item) => !item.enabled);
+    if (typeFilter) list = list.filter((item) => item.skillType === typeFilter);
+    return list;
+  }, [skills, statusTab, typeFilter]);
+
+  const view = useListView<CapabilitySummary>('skills', preFiltered, (item) => [
     item.skillKey,
     item.skillName,
     item.skillType,
@@ -346,16 +361,27 @@ export function SkillsPage() {
     item.description,
   ]);
 
+  // 顶部 tab：动态计算各状态的数量（基于原始 skills，与当前过滤解耦）
+  const statusCounts = useMemo(() => {
+    let enabled = 0;
+    let disabled = 0;
+    for (const item of skills) {
+      if (item.enabled) enabled += 1;
+      else disabled += 1;
+    }
+    return { all: skills.length, enabled, disabled };
+  }, [skills]);
+
   return (
     <>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card title="能力列表">
-            <SearchBar
+            <ListFilterBar
               className="mb-3"
-              value={view.state.search}
-              onChange={(value) => view.setState({ search: value, page: 1 })}
-              placeholder="搜索编号、名称、用途、当前版本"
+              search={view.state.search}
+              onSearchChange={(value) => view.setState({ search: value, page: 1 })}
+              searchPlaceholder="搜索编号、名称、用途、当前版本"
               pageSize={view.state.pageSize}
               onPageSizeChange={(size) => view.setState({ pageSize: size, page: 1 })}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
@@ -365,6 +391,34 @@ export function SkillsPage() {
               currentPage={view.currentPage}
               pageCount={view.pageCount}
               onPageChange={(page) => view.setState({ page })}
+              tabs={[
+                { value: 'all', label: '全部', count: statusCounts.all },
+                { value: 'enabled', label: '已启用', count: statusCounts.enabled },
+                { value: 'disabled', label: '已停用', count: statusCounts.disabled },
+              ]}
+              activeTab={statusTab}
+              onTabChange={(value) => {
+                setStatusTab(value as typeof statusTab);
+                view.setState({ page: 1 });
+              }}
+              actions={
+                <Select
+                  value={typeFilter}
+                  onChange={(event) => {
+                    setTypeFilter(event.target.value);
+                    view.setState({ page: 1 });
+                  }}
+                  wrapperClassName="w-[130px]"
+                  title="按用途筛选"
+                >
+                  <option value="">全部用途</option>
+                  {SKILL_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              }
             />
             <SkillTable
               rows={view.items}
@@ -416,6 +470,8 @@ export function SkillsPage() {
               onPresetChange={applySkillPreset}
               onSubmit={() => void handleSaveSkill()}
               skillOptions={skillChoiceOptions}
+              /** 把当前能力的已有版本列表注入表单，版本字段下拉不再写死 v1/v2/v3 */
+              existingVersions={skillVersions}
               submitting={loading}
             />
           </Card>

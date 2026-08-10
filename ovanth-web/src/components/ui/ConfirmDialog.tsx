@@ -53,9 +53,9 @@ export function ConfirmDialog({
       }
     >
       {description ? (
-        <p className="text-base leading-6 text-ink-700">{description}</p>
+        <p className="text-base leading-6 text-ink-700 break-words">{description}</p>
       ) : (
-        <p className="text-base leading-6 text-ink-700">该操作不可撤销，请确认。</p>
+        <p className="text-base leading-6 text-ink-700 break-words">该操作不可撤销，请确认。</p>
       )}
     </Modal>
   );

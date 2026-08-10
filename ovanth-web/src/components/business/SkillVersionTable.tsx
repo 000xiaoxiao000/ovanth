@@ -1,8 +1,9 @@
 import type { CapabilityVersionSummary } from '@/api';
-import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { IconButton } from '@/components/ui/IconButton';
 import { StatusTag } from '@/components/ui/StatusTag';
+import { ArchiveIcon, CheckIcon, EditIcon } from '@/components/ui/icons';
 import { formatTime } from '@/lib/format';
 
 export type SkillVersionTableProps = {
@@ -77,39 +78,41 @@ export function SkillVersionTable({
       nowrap: true,
       render: (row) => (
         <div className="flex items-center justify-end gap-1.5">
-          <Button
+          <IconButton
             size="sm"
+            icon={<EditIcon size={14} />}
+            label="编辑版本"
             variant="ghost"
             onClick={(event) => {
               event.stopPropagation();
               onEdit(row);
             }}
-          >
-            编辑
-          </Button>
+          />
           {row.status !== 'ARCHIVED' && !row.current ? (
-            <Button
+            <IconButton
               size="sm"
-              variant="success"
+              icon={<CheckIcon size={14} />}
+              label="设为当前"
+              variant="ghost"
+              className="text-success hover:bg-success-soft hover:text-success"
               onClick={(event) => {
                 event.stopPropagation();
                 onPublish(skillKey, row.version);
               }}
-            >
-              设为当前
-            </Button>
+            />
           ) : null}
           {row.status !== 'ARCHIVED' ? (
-            <Button
+            <IconButton
               size="sm"
-              variant="danger"
+              icon={<ArchiveIcon size={14} />}
+              label="归档版本"
+              variant="ghost"
+              className="text-danger hover:bg-danger-soft hover:text-danger"
               onClick={(event) => {
                 event.stopPropagation();
                 onArchive(row);
               }}
-            >
-              归档
-            </Button>
+            />
           ) : null}
         </div>
       ),
@@ -126,6 +129,8 @@ export function SkillVersionTable({
       loading={loading}
       empty={empty}
       size="sm"
+      stickyHeader
+      maxHeight={360}
     />
   );
 }

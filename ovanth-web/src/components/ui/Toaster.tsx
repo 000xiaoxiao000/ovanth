@@ -42,7 +42,7 @@ export function Toaster({ toasts, onDismiss }: ToasterProps) {
   }
 
   return createPortal(
-    <div className="pointer-events-none fixed bottom-5 right-5 z-toast flex w-[min(360px,calc(100vw-40px))] flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-5 right-5 z-toast flex w-[min(560px,calc(100vw-40px))] flex-col gap-2">
       {toasts.map((toast) => (
         <div
           key={toast.id}
@@ -56,7 +56,7 @@ export function Toaster({ toasts, onDismiss }: ToasterProps) {
           <span className={cn('mt-0.5 shrink-0', KIND_ICON_STYLE[toast.kind])}>
             {toast.kind === 'ok' ? <CheckCircleIcon size={16} /> : <AlertIcon size={16} />}
           </span>
-          <p className="flex-1 break-words text-base leading-5">{toast.text}</p>
+          <p className="min-w-0 flex-1 break-all text-sm leading-5">{toast.text}</p>
           <button
             type="button"
             aria-label="关闭提示"
