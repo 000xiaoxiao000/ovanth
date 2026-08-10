@@ -1,0 +1,124 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { cn } from '@/lib/cn';
+import { IconButton } from '@/components/ui/IconButton';
+import { CloseIcon } from '@/components/ui/icons';
+
+export type ModalSize = 'sm' | 'md' | 'lg';
+
+export type ModalProps = {
+  open: boolean;
+  onClose: () => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  footer?: ReactNode;
+  size?: ModalSize;
+  closeOnOverlay?: boolean;
+  children: ReactNode;
+};
+
+const SIZE_CLASS: Record<ModalSize, string> = {
+  sm: 'max-w-[420px]',
+  md: 'max-w-[560px]',
+  lg: 'max-w-[760px]',
+};
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  description,
+  footer,
+  size = 'md',
+  closeOnOverlay = true,
+  children,
+}: ModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusable = panel.querySelectorAll<HTMLElement>(
+        'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])',
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+
+    const timer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      const target = panel?.querySelector<HTMLElement>(
+        'input:not([type="hidden"]),textarea,select,button',
+      );
+      target?.focus();
+    }, 0);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      window.clearTimeout(timer);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+      <div
+        className="fixed inset-0 animate-fade-in bg-ink-900/30 backdrop-blur-[1px]"
+        onClick={closeOnOverlay ? onClose : undefined}
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        className={cn(
+          'relative w-full animate-slide-up rounded-xl border border-line bg-surface shadow-modal',
+          SIZE_CLASS[size],
+        )}
+      >
+        {(title || description) && (
+          <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+            <div>
+              {title ? <h2 className="text-lg font-semibold text-ink-900">{title}</h2> : null}
+              {description ? (
+                <p className="mt-1 text-sm text-ink-500">{description}</p>
+              ) : null}
+            </div>
+            <IconButton icon={<CloseIcon size={16} />} label="关闭" onClick={onClose} />
+          </header>
+        )}
+
+        <div className="px-5 py-4">{children}</div>
+
+        {footer ? (
+          <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">
+            {footer}
+          </footer>
+        ) : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}

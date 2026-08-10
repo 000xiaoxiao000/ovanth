@@ -1,0 +1,96 @@
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant M as main.tsx
+    participant A as App(Providers)
+    participant R as router
+    participant L as AppLayout
+    participant CC as ConsoleContext
+    participant TP as TasksPage
+    participant LV as ListViewContext
+    participant TS as taskService
+    participant API as api.ts(apiFetch)
+    participant BE as 后端 /api
+    participant TC as ToastContext
+
+    Note over M,A: ① 应用启动
+    U->>M: 打开 /
+    M->>A: render App
+    A->>CC: ConsoleProvider 初始化(localStorage 读取 apiBase/token/tenantId)
+    A->>TC: ToastProvider
+    A->>LV: ListViewProvider
+    A->>R: RouterProvider
+    R->>L: 匹配 "/" → Navigate("/tasks") → AppLayout
+    L->>CC: useConsole()
+    CC->>BE: GET {root}/actuator/health
+    BE-->>CC: {status:"UP"}
+    CC-->>L: health="正常"
+    L->>TP: <Outlet/> 渲染 TasksPage
+
+    Note over TP,BE: ② 任务列表首屏
+    TP->>TP: useEffect([apiBase,token,tenantId])
+    TP->>TS: listTasks(ctx, status="", limit=200)
+    TS->>API: apiFetch(apiBase,"/console/tasks?limit=200",{token,tenantId})
+    API->>BE: GET /api/console/tasks?limit=200
+    BE-->>API: TaskItem[]
+    API-->>TS: TaskItem[]
+    TS-->>TP: tasks
+    alt tasks 非空 且 无 taskDetail
+        TP->>TS: getTask(ctx, tasks[0].taskId)
+        TS->>API: apiFetch("/console/tasks/{id}")
+        API->>BE: GET /api/console/tasks/{id}
+        BE-->>TP: TaskDetail
+    end
+    TP->>LV: useListView('tasks', tasks, [...searchFields])
+    LV-->>TP: {items, pageCount, currentPage, start, end}
+    TP-->>U: StatCard×4 + SearchBar + DataTable + TaskDetailPanel
+
+    Note over U,BE: ③ 搜索与分页（纯前端）
+    U->>TP: 输入搜索词
+    TP->>LV: update('tasks',{search, page:1})
+    LV-->>TP: 重新计算 filtered/pageSlice
+    TP-->>U: 表格即时更新（不发请求）
+
+    Note over U,BE: ④ 人工确认任务
+    U->>TP: 点击「通过」
+    TP->>TS: confirmTask(ctx, taskId, true)
+    TS->>API: apiFetch POST "/console/tasks/{id}/confirm" body {confirmed:true}
+    API->>BE: POST
+    BE-->>TS: 200
+    TS-->>TP: ok
+    TP->>TC: notify("已通过","ok")
+    TC-->>U: Toaster 右下角提示(5s 自动关闭)
+    TP->>TS: listTasks(...) 重新拉列表
+    TP->>TS: getTask(...) 刷新当前详情
+
+    Note over U,BE: ⑤ 删除能力版本（ConfirmDialog 替代 window.confirm）
+    U->>TP: (SkillsPage) 点击「删除」
+    TP->>TP: await confirm({title:"删除能力版本",tone:"danger"})
+    alt 用户取消
+        TP-->>U: 无操作
+    else 用户确认
+        TP->>TS: deleteSkillVersion(ctx, skillKey, version)
+        TS->>BE: DELETE /api/console/skills/{key}/versions/{v}?tenantId=
+        BE-->>TP: 200
+        TP->>TC: notify("能力版本已删除","ok")
+        TP->>TS: listSkills → 若该 skillKey 已不存在则回落到首个能力
+        TP->>TS: listSkillVersions(fallbackKey)
+        TP->>TS: listBindings(applicationId)
+    end
+
+    Note over U,BE: ⑥ 切换空间(tenant) —— 全局联动
+    U->>L: Header 空间下拉 → team-a
+    L->>CC: setTenantId('team-a')
+    CC->>CC: localStorage.setItem('ovanth-tenant-id','team-a')
+    CC-->>TP: ctx 变化触发所有 page 的 useEffect 重新拉数
+    TP->>TS: listTasks(newCtx)
+    TS-->>TP: 新空间数据
+
+    Note over U,BE: ⑦ 错误统一处理
+    TP->>TS: 任意调用
+    TS->>BE: 请求
+    BE-->>TS: HTTP 401
+    TS-->>TP: throw Error("HTTP 401")
+    TP->>TP: useAsyncAction catch
+    TP->>TC: notify(friendlyError(e)="控制口令不正确","err")
+    TC-->>U: 红色 Toast

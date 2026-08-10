@@ -1,0 +1,186 @@
+classDiagram
+    class RequestCtx {
+        +string apiBase
+        +string token
+        +string tenantId
+    }
+
+    class ConsoleContextValue {
+        +string apiBase
+        +string token
+        +string tenantId
+        +string health
+        +RequestCtx ctx
+        +setApiBase(v: string) void
+        +setToken(v: string) void
+        +setTenantId(v: string) void
+        +refreshHealth() Promise~void~
+    }
+
+    class ToastContextValue {
+        +ToastEntry[] toasts
+        +notify(text: string, kind: ToastKind) void
+        +dismiss(id: string) void
+    }
+
+    class ListViewState {
+        +string search
+        +number page
+        +number pageSize
+    }
+
+    class ListViewContextValue {
+        +Record~ListTabKey,ListViewState~ views
+        +update(key: ListTabKey, patch: Partial~ListViewState~) void
+    }
+
+    class TaskService {
+        +listTasks(ctx: RequestCtx, status: string, limit: number) Promise~TaskItem[]~
+        +getTask(ctx: RequestCtx, taskId: string) Promise~TaskDetail~
+        +confirmTask(ctx: RequestCtx, taskId: string, confirmed: boolean) Promise~void~
+        +listSessionTasks(ctx: RequestCtx, sessionId: string, limit: number) Promise~TaskItem[]~
+    }
+
+    class SkillService {
+        +listSkills(ctx: RequestCtx) Promise~SkillItem[]~
+        +listSkillVersions(ctx: RequestCtx, skillKey: string) Promise~SkillItem[]~
+        +saveSkill(ctx: RequestCtx, form: SkillFormValue) Promise~void~
+        +publishSkill(ctx: RequestCtx, skillKey: string, version: string) Promise~void~
+        +setSkillEnabled(ctx: RequestCtx, skillKey: string, version: string, enabled: boolean) Promise~void~
+        +deleteSkillVersion(ctx: RequestCtx, skillKey: string, version: string) Promise~void~
+        +listBindings(ctx: RequestCtx, applicationId: string) Promise~BindingItem[]~
+        +saveBinding(ctx: RequestCtx, form: BindingFormValue) Promise~void~
+        +resolveSkill(ctx: RequestCtx, form: SkillResolveForm) Promise~SkillResolveResponse~
+    }
+
+    class FileService {
+        +listFiles(ctx: RequestCtx) Promise~FileItem[]~
+        +uploadFiles(ctx: RequestCtx, files: File[]) Promise~FileItem[]~
+        +updateFile(ctx: RequestCtx, fileId: string, form: FileFormValue) Promise~void~
+        +deleteFile(ctx: RequestCtx, fileId: string) Promise~void~
+        +downloadFile(ctx: RequestCtx, file: FileItem) Promise~void~
+        +previewSkillImport(ctx: RequestCtx, fileId: string) Promise~FileSkillPreviewResponse~
+        +importSkills(ctx: RequestCtx, fileId: string, items: FileSkillImportItem[]) Promise~ImportResult~
+    }
+
+    class PlatformService {
+        +listProviders(ctx: RequestCtx) Promise~ProviderItem[]~
+        +saveProvider(ctx: RequestCtx, form: ProviderFormValue) Promise~void~
+        +getConfig(ctx: RequestCtx) Promise~ConfigResponse~
+        +getHealth(apiBase: string) Promise~string~
+    }
+
+    class ApiClient {
+        +apiFetch(baseUrl, path, options) Promise~T~
+        +apiFetchBlob(baseUrl, path, options) Promise~Blob~
+        +apiFetchText(baseUrl, path, options) Promise~string~
+    }
+
+    class AppLayout {
+        +render() JSX
+    }
+    class Sidebar {
+        +NavGroup[] groups
+        +boolean collapsed
+    }
+    class Header {
+        +string[] breadcrumb
+        +onRefresh() void
+        +onOpenSettings() void
+    }
+
+    class TasksPage {
+        -TaskItem[] tasks
+        -TaskDetail taskDetail
+        -string taskStatus
+        +reload() Promise~void~
+        +loadTask(taskId: string) Promise~void~
+        +confirm(taskId: string, ok: boolean) Promise~void~
+    }
+    class SkillsPage {
+        -SkillItem[] skills
+        -SkillItem[] skillVersions
+        -BindingItem[] bindings
+        -SkillFormValue skillForm
+        -BindingFormValue bindingForm
+        -string editingSkillVersion
+        +reload() Promise~void~
+        +loadVersions(skillKey: string) Promise~void~
+    }
+    class FilesPage {
+        -FileItem[] files
+        -FileItem selectedFile
+        -FileSkillPreviewItem[] preview
+        +reload() Promise~void~
+    }
+    class ProvidersPage {
+        -ProviderItem[] providers
+        -ProviderFormValue providerForm
+        +reload() Promise~void~
+    }
+    class SessionPage {
+        -string sessionId
+        -TaskItem[] sessionTasks
+        +reload() Promise~void~
+    }
+    class ConfigPage {
+        -ConfigResponse config
+        +reload() Promise~void~
+    }
+
+    class DataTable~T~ {
+        +Column~T~[] columns
+        +T[] rows
+        +rowKey(row: T) string
+        +string selectedKey
+    }
+    class SearchBar
+    class StatusTag
+    class Modal
+    class Drawer
+    class ConfirmDialog
+    class Toaster
+    class DescriptionList
+    class Dropzone
+    class CodeBlock
+
+    ConsoleContextValue --> RequestCtx : 派生
+    TaskService ..> ApiClient : 使用
+    SkillService ..> ApiClient : 使用
+    FileService ..> ApiClient : 使用
+    PlatformService ..> ApiClient : 使用
+
+    AppLayout *-- Sidebar
+    AppLayout *-- Header
+    AppLayout ..> TasksPage : Outlet
+    AppLayout ..> SkillsPage : Outlet
+    AppLayout ..> FilesPage : Outlet
+    AppLayout ..> ProvidersPage : Outlet
+    AppLayout ..> SessionPage : Outlet
+    AppLayout ..> ConfigPage : Outlet
+
+    TasksPage ..> TaskService
+    TasksPage ..> ConsoleContextValue
+    TasksPage ..> ListViewContextValue
+    TasksPage ..> ToastContextValue
+    TasksPage *-- DataTable
+    TasksPage *-- SearchBar
+    TasksPage *-- DescriptionList
+    TasksPage *-- CodeBlock
+
+    SkillsPage ..> SkillService
+    SkillsPage *-- DataTable
+    SkillsPage *-- ConfirmDialog
+
+    FilesPage ..> FileService
+    FilesPage *-- Dropzone
+    FilesPage *-- DataTable
+
+    ProvidersPage ..> PlatformService
+    SessionPage ..> TaskService
+    SessionPage *-- Drawer
+    ConfigPage ..> PlatformService
+
+    DataTable ..> StatusTag
+    Modal <|-- ConfirmDialog
+    ToastContextValue --> Toaster : 渲染
