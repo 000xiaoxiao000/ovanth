@@ -1,5 +1,6 @@
 package com.ovanth.service.config;
 
+import com.ovanth.service.file.storage.StorageProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,7 +9,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.util.concurrent.Executor;
 
 @Configuration
-@EnableConfigurationProperties({AiProperties.class, ToolGatewayProperties.class, PlatformProperties.class})
+@EnableConfigurationProperties({AiProperties.class, ToolGatewayProperties.class, PlatformProperties.class,
+        StorageProperties.class, CapabilityProperties.class})
 public class OvanthConfig {
 
     @Bean(name = "aiTaskExecutor")

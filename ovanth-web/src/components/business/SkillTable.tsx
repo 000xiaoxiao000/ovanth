@@ -1,4 +1,4 @@
-import type { SkillItem } from '@/api';
+import type { CapabilitySummary } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -7,27 +7,27 @@ import { SKILL_TYPE_OPTIONS } from '@/constants/options';
 import { optionLabel } from '@/lib/format';
 
 export type SkillTableProps = {
-  rows: SkillItem[];
+  rows: CapabilitySummary[];
   loading?: boolean;
   /** 查看某个能力的版本历史 */
   onOpenVersions: (skillKey: string) => void;
-  onToggleEnabled: (item: SkillItem, enabled: boolean) => void;
-  onPublish: (skillKey: string, version: string) => void;
-  onDelete: (item: SkillItem) => void;
+  /** 能力级启停（P11） */
+  onToggleEnabled: (item: CapabilitySummary, enabled: boolean) => void;
+  /** 删除整个能力 */
+  onDelete: (item: CapabilitySummary) => void;
   empty?: string;
 };
 
-/** 能力列表：版本 / 启用停用 / 设为当前 / 删除，四个行操作与原实现一致。 */
+/** 能力主档列表：版本数 / 当前版本 / 启停 / 删除（发布移到版本表）。 */
 export function SkillTable({
   rows,
   loading = false,
   onOpenVersions,
   onToggleEnabled,
-  onPublish,
   onDelete,
   empty = '当前空间还没有能力',
 }: SkillTableProps) {
-  const columns: Column<SkillItem>[] = [
+  const columns: Column<CapabilitySummary>[] = [
     {
       key: 'skillKey',
       title: '编号',
@@ -36,7 +36,7 @@ export function SkillTable({
           <code className="truncate font-mono text-sm text-ink-900" title={row.skillKey}>
             {row.skillKey}
           </code>
-          {row.current ? <Chip>当前</Chip> : null}
+          {row.currentVersion ? <Chip>当前 v{row.currentVersion}</Chip> : null}
         </div>
       ),
     },
@@ -47,7 +47,12 @@ export function SkillTable({
       nowrap: true,
       render: (row) => optionLabel(SKILL_TYPE_OPTIONS, row.skillType),
     },
-    { key: 'version', title: '版本', nowrap: true, render: (row) => row.version },
+    {
+      key: 'versionCount',
+      title: '版本数',
+      nowrap: true,
+      render: (row) => row.versionCount,
+    },
     {
       key: 'enabled',
       title: '状态',
@@ -87,16 +92,6 @@ export function SkillTable({
           </Button>
           <Button
             size="sm"
-            variant="success"
-            onClick={(event) => {
-              event.stopPropagation();
-              onPublish(row.skillKey, row.version);
-            }}
-          >
-            设为当前
-          </Button>
-          <Button
-            size="sm"
             variant="danger"
             onClick={(event) => {
               event.stopPropagation();
@@ -114,7 +109,7 @@ export function SkillTable({
     <DataTable
       columns={columns}
       rows={rows}
-      rowKey={(row) => `${row.skillKey}-${row.version}`}
+      rowKey={(row) => row.skillKey}
       onRowClick={(row) => onOpenVersions(row.skillKey)}
       loading={loading}
       empty={empty}

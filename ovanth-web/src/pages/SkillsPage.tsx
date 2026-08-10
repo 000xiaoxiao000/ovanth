@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { BindingItem, SkillItem, SkillResolveResponse } from '@/api';
+import type { BindingItem, CapabilitySummary, CapabilityVersionSummary, SkillResolveResponse } from '@/api';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SearchBar } from '@/components/ui/SearchBar';
@@ -17,6 +17,7 @@ import { useToast } from '@/context/ToastContext';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useListView } from '@/hooks/useListView';
 import {
+  deleteCapability,
   deleteSkillVersion,
   listBindings,
   listSkills,
@@ -39,6 +40,7 @@ const DEFAULT_SKILL_FORM: SkillFormValue = {
   description: '把长内容整理成简明摘要',
   instruction: '请把用户输入整理成简短、清晰的中文摘要，不要使用难懂术语。',
   toolPolicy: '',
+  flowConfig: '',
   enabled: true,
   defaultSkill: true,
 };
@@ -49,7 +51,7 @@ const DEFAULT_BINDING_FORM: BindingFormValue = {
   skillKey: 'summary',
   bindConfig: '',
   enabled: true,
-  defaultBinding: true,
+  priority: 100,
 };
 
 const DEFAULT_RESOLVE_FORM: SkillResolveForm = {
@@ -59,15 +61,16 @@ const DEFAULT_RESOLVE_FORM: SkillResolveForm = {
   skillVersion: '',
 };
 
+/** 删除/归档确认目标：能力级删除 或 版本级归档 */
+type PendingDelete =
+  | { kind: 'capability'; item: CapabilitySummary }
+  | { kind: 'version'; item: CapabilityVersionSummary; skillKey: string }
+  | null;
+
 /**
- * 能力中心：能力列表 / 版本历史 / 能力匹配 / 新增编辑能力 / 接入业务 / 当前接入。
- *
- * 对齐原实现的高风险点：
- * 1. `refreshSkillVersions` 成功后反向回填 `skillForm`（取 current 或首项）；空结果时清理选中与编辑态；
- * 2. `deleteSkillVersion` 的三级 fallback；
- * 3. `saveSkill` body 附 `publishedAt: null`（见 skillService）；
- * 4. `skillChoiceOptions` = SKILL_PRESETS + 后端 skills 去重合并；
- * 5. 「编辑」后 requestAnimationFrame + scrollIntoView 定位到表单。
+ * 能力中心（重构后）：能力主档列表 / 版本历史 / 能力匹配 / 新增编辑能力 / 接入业务 / 当前接入。
+ * - 能力级操作：启停 / 删除；
+ * - 版本级操作：编辑 / 发布（设为当前）/ 归档。
  */
 export function SkillsPage() {
   const { ctx } = useConsole();
@@ -76,11 +79,10 @@ export function SkillsPage() {
   const { loading, run } = useAsyncAction();
   const [searchParams] = useSearchParams();
 
-  /** 支持 ?skillKey=xxx 深链：作为初始选中，阻止列表自动选中首项 */
   const initialSkillKey = searchParams.get('skillKey') || '';
 
-  const [skills, setSkills] = useState<SkillItem[]>([]);
-  const [skillVersions, setSkillVersions] = useState<SkillItem[]>([]);
+  const [skills, setSkills] = useState<CapabilitySummary[]>([]);
+  const [skillVersions, setSkillVersions] = useState<CapabilityVersionSummary[]>([]);
   const [bindings, setBindings] = useState<BindingItem[]>([]);
   const [selectedSkillKey, setSelectedSkillKey] = useState<string>(initialSkillKey);
   const [editingSkillVersion, setEditingSkillVersion] = useState<string>('');
@@ -92,10 +94,9 @@ export function SkillsPage() {
   const [bindingForm, setBindingForm] = useState<BindingFormValue>({ ...DEFAULT_BINDING_FORM });
   const [resolveForm, setResolveForm] = useState<SkillResolveForm>({ ...DEFAULT_RESOLVE_FORM });
   const [resolveResult, setResolveResult] = useState<SkillResolveResponse | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<SkillItem | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
 
   const skillFormRef = useRef<HTMLDivElement | null>(null);
-  /** ref 镜像，保证 refresh 系列回调引用稳定（避免 useEffect 死循环） */
   const selectedSkillKeyRef = useRef<string>(initialSkillKey);
   const bindingAppIdRef = useRef<string>(DEFAULT_BINDING_FORM.applicationId);
 
@@ -121,9 +122,9 @@ export function SkillsPage() {
     [ctx, run],
   );
 
-  /** 高风险点 1：版本列表成功后反向回填能力表单 */
+  /** 版本列表成功后反向回填能力表单（取 current 或首项） */
   const refreshSkillVersions = useCallback(
-    async (skillKey: string): Promise<SkillItem[]> => {
+    async (skillKey: string): Promise<CapabilityVersionSummary[]> => {
       if (!skillKey) return [];
       const data = await run(
         async () => {
@@ -133,18 +134,19 @@ export function SkillsPage() {
           if (current) {
             setSkillForm((prev) => ({
               ...prev,
-              skillKey: current.skillKey,
-              skillName: current.skillName,
-              skillType: current.skillType,
+              skillKey,
+              skillName: prev.skillName || skillKey,
+              skillType: prev.skillType,
               version: current.version,
-              description: current.description || '',
+              description: prev.description || '',
               instruction: current.instruction || '',
               toolPolicy: current.toolPolicy || '',
-              enabled: current.enabled,
+              flowConfig: current.flowConfig || '',
+              enabled: prev.enabled,
               defaultSkill: Boolean(current.current),
             }));
-            setSelectedSkillKey(current.skillKey);
-            selectedSkillKeyRef.current = current.skillKey;
+            setSelectedSkillKey(skillKey);
+            selectedSkillKeyRef.current = skillKey;
           } else {
             setSelectedSkillKey((prev) => (prev === skillKey ? '' : prev));
             if (selectedSkillKeyRef.current === skillKey) {
@@ -161,8 +163,8 @@ export function SkillsPage() {
     [ctx, run],
   );
 
-  /** 与原 refreshSkills 一致：首次加载且未选中时，自动选中首个能力并联动版本 / 绑定 */
-  const refreshSkills = useCallback(async (): Promise<SkillItem[]> => {
+  /** 首次加载且未选中时，自动选中首个能力并联动版本 / 绑定 */
+  const refreshSkills = useCallback(async (): Promise<CapabilitySummary[]> => {
     const data = await run(
       async () => {
         const list = await listSkills(ctx);
@@ -182,7 +184,7 @@ export function SkillsPage() {
     return data ?? [];
   }, [ctx, refreshBindings, refreshSkillVersions, run]);
 
-  /** 等价原 reloadCurrentTab('skills')：刷新能力 + 绑定 + 当前选中的版本 */
+  /** 刷新能力 + 绑定 + 当前选中的版本 */
   const reload = useCallback(async () => {
     await refreshSkills();
     await refreshBindings(bindingAppIdRef.current);
@@ -197,12 +199,10 @@ export function SkillsPage() {
 
   useEffect(() => register(() => reload()), [register, reload]);
 
-  /** 切换「接入业务」的业务后，当前接入表跟随刷新（原实现需触发一次保存才会更新） */
   useEffect(() => {
     void refreshBindings(bindingForm.applicationId);
   }, [bindingForm.applicationId, refreshBindings]);
 
-  /** 高风险点 4：预设 + 后端能力去重合并 */
   const skillChoiceOptions = useMemo<Option[]>(() => {
     const presetKeys = new Set(SKILL_PRESETS.map((item) => item.value));
     return [
@@ -213,7 +213,6 @@ export function SkillsPage() {
     ];
   }, [skills]);
 
-  /** 等价原 applySkillPreset：命中预设才覆盖名称 / 说明 / 处理要求 */
   const applySkillPreset = useCallback((skillKey: string) => {
     const preset = SKILL_PRESETS.find((item) => item.value === skillKey);
     setSkillForm((prev) => ({
@@ -226,7 +225,6 @@ export function SkillsPage() {
     }));
   }, []);
 
-  /** 等价原 loadSkillByKey */
   const handleOpenVersions = useCallback(
     async (skillKey: string) => {
       setSelectedSkillKey(skillKey);
@@ -238,39 +236,36 @@ export function SkillsPage() {
     [refreshSkillVersions],
   );
 
-  /** 等价原 editSkillVersion：回填表单 + 高亮 + 提示 + 滚动定位 */
   const handleEditVersion = useCallback(
-    (item: SkillItem) => {
+    (item: CapabilityVersionSummary) => {
+      const skillKey = selectedSkillKeyRef.current || skillForm.skillKey;
       setSkillForm((prev) => ({
         ...prev,
-        skillKey: item.skillKey,
+        skillKey,
         version: item.version,
-        skillName: item.skillName,
-        skillType: item.skillType,
-        description: item.description || '',
         instruction: item.instruction || '',
         toolPolicy: item.toolPolicy || '',
-        enabled: item.enabled,
+        flowConfig: item.flowConfig || '',
         defaultSkill: Boolean(item.current),
       }));
-      setSelectedSkillKey(item.skillKey);
-      selectedSkillKeyRef.current = item.skillKey;
-      setEditingSkillVersion(`${item.skillKey}@${item.version}`);
-      notify(`正在编辑 ${item.skillKey}@${item.version}`, 'ok');
+      setEditingSkillVersion(`${skillKey}@${item.version}`);
+      notify(`正在编辑 ${skillKey}@${item.version}`, 'ok');
       requestAnimationFrame(() => {
         skillFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     },
-    [notify],
+    [notify, skillForm.skillKey],
   );
 
   const handleToggleEnabled = useCallback(
-    async (item: SkillItem, enabled: boolean) => {
+    async (item: CapabilitySummary, enabled: boolean) => {
       await run(async () => {
-        await setSkillEnabled(ctx, item.skillKey, item.version, enabled);
+        await setSkillEnabled(ctx, item.skillKey, '', enabled);
         notify(enabled ? '能力已启用' : '能力已停用', 'ok');
         await refreshSkills();
-        await refreshSkillVersions(item.skillKey);
+        if (selectedSkillKeyRef.current) {
+          await refreshSkillVersions(selectedSkillKeyRef.current);
+        }
         await refreshBindings(bindingAppIdRef.current);
       });
     },
@@ -281,7 +276,7 @@ export function SkillsPage() {
     async (skillKey: string, version: string) => {
       await run(async () => {
         await publishSkill(ctx, skillKey, version);
-        notify('版本已切换', 'ok');
+        notify('版本已设为当前', 'ok');
         await refreshSkills();
         await refreshSkillVersions(skillKey);
       });
@@ -289,46 +284,35 @@ export function SkillsPage() {
     [ctx, notify, refreshSkillVersions, refreshSkills, run],
   );
 
-  /** 高风险点 2：删除版本后的三级 fallback */
   const handleConfirmDelete = useCallback(async () => {
     const target = pendingDelete;
     if (!target) return;
     setPendingDelete(null);
     await run(async () => {
-      await deleteSkillVersion(ctx, target.skillKey, target.version);
-      notify('能力版本已删除', 'ok');
-      setEditingSkillVersion((prev) =>
-        prev === `${target.skillKey}@${target.version}` ? '' : prev,
-      );
-      const remaining = await refreshSkills();
-      if (remaining.some((item) => item.skillKey === target.skillKey)) {
-        // ① 该能力还有其他版本 → 刷新它的版本列表
-        await refreshSkillVersions(target.skillKey);
-      } else {
-        const first = remaining[0];
-        if (first) {
-          // ② 该能力已整体删除 → 回落到第一个能力
-          await refreshSkillVersions(first.skillKey);
-        } else {
-          // ③ 一个能力都没有了 → 清空版本列表并回到默认预设
-          setSkillVersions([]);
-          applySkillPreset(SKILL_PRESETS[0].value);
-          setSelectedSkillKey('');
+      if (target.kind === 'capability') {
+        await deleteCapability(ctx, target.item.skillKey);
+        notify('能力已删除', 'ok');
+        setEditingSkillVersion('');
+        setSelectedSkillKey((prev) => (prev === target.item.skillKey ? '' : prev));
+        if (selectedSkillKeyRef.current === target.item.skillKey) {
           selectedSkillKeyRef.current = '';
         }
+        await refreshSkills();
+        if (selectedSkillKeyRef.current) {
+          await refreshSkillVersions(selectedSkillKeyRef.current);
+        }
+      } else {
+        await deleteSkillVersion(ctx, target.skillKey, target.item.version);
+        notify('版本已归档', 'ok');
+        setEditingSkillVersion((prev) =>
+          prev === `${target.skillKey}@${target.item.version}` ? '' : prev,
+        );
+        await refreshSkills();
+        await refreshSkillVersions(target.skillKey);
       }
       await refreshBindings(bindingAppIdRef.current);
     });
-  }, [
-    applySkillPreset,
-    ctx,
-    notify,
-    pendingDelete,
-    refreshBindings,
-    refreshSkillVersions,
-    refreshSkills,
-    run,
-  ]);
+  }, [ctx, notify, pendingDelete, refreshBindings, refreshSkillVersions, refreshSkills, run]);
 
   const handleSaveSkill = useCallback(async () => {
     await run(async () => {
@@ -354,14 +338,12 @@ export function SkillsPage() {
     });
   }, [ctx, resolveForm, run]);
 
-  const view = useListView<SkillItem>('skills', skills, (item) => [
+  const view = useListView<CapabilitySummary>('skills', skills, (item) => [
     item.skillKey,
     item.skillName,
     item.skillType,
-    item.version,
+    item.currentVersion,
     item.description,
-    item.instruction,
-    item.toolPolicy,
   ]);
 
   return (
@@ -373,7 +355,7 @@ export function SkillsPage() {
               className="mb-3"
               value={view.state.search}
               onChange={(value) => view.setState({ search: value, page: 1 })}
-              placeholder="搜索编号、名称、用途、版本"
+              placeholder="搜索编号、名称、用途、当前版本"
               pageSize={view.state.pageSize}
               onPageSizeChange={(size) => view.setState({ pageSize: size, page: 1 })}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
@@ -389,8 +371,7 @@ export function SkillsPage() {
               loading={loading && !skills.length}
               onOpenVersions={(skillKey) => void handleOpenVersions(skillKey)}
               onToggleEnabled={(item, enabled) => void handleToggleEnabled(item, enabled)}
-              onPublish={(skillKey, version) => void handlePublish(skillKey, version)}
-              onDelete={(item) => setPendingDelete(item)}
+              onDelete={(item) => setPendingDelete({ kind: 'capability', item })}
             />
           </Card>
 
@@ -404,11 +385,13 @@ export function SkillsPage() {
           >
             <SkillVersionTable
               rows={skillVersions}
+              skillKey={selectedSkillKey}
               editingKey={editingSkillVersion}
               onEdit={handleEditVersion}
-              onToggleEnabled={(item, enabled) => void handleToggleEnabled(item, enabled)}
               onPublish={(skillKey, version) => void handlePublish(skillKey, version)}
-              onDelete={(item) => setPendingDelete(item)}
+              onArchive={(item) =>
+                setPendingDelete({ kind: 'version', item, skillKey: selectedSkillKey })
+              }
             />
           </Card>
 
@@ -455,9 +438,17 @@ export function SkillsPage() {
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}
-        title={`确定删除 ${pendingDelete?.skillKey ?? ''}@${pendingDelete?.version ?? ''} 吗？`}
-        description="删除最后一个版本会同时清理相关业务绑定。"
-        confirmText="删除"
+        title={
+          pendingDelete?.kind === 'capability'
+            ? `确定删除能力 ${pendingDelete.item.skillKey} 吗？`
+            : `确定归档版本 ${pendingDelete?.item.version ?? ''} 吗？`
+        }
+        description={
+          pendingDelete?.kind === 'capability'
+            ? '删除能力会同时删除其全部版本（保留业务绑定便于排查）。'
+            : '归档后该版本不再可被解析命中。'
+        }
+        confirmText={pendingDelete?.kind === 'capability' ? '删除' : '归档'}
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setPendingDelete(null)}
       />

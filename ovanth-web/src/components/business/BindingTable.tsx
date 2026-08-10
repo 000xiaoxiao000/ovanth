@@ -36,9 +36,15 @@ export function BindingTable({
       render: (row) => (
         <div className="flex min-w-0 items-center gap-1.5">
           <code className="truncate font-mono text-sm text-ink-900">{row.skillKey}</code>
-          {row.defaultBinding ? <Chip>默认</Chip> : null}
+          {row.priority !== undefined && row.priority <= 10 ? <Chip>兜底</Chip> : null}
         </div>
       ),
+    },
+    {
+      key: 'priority',
+      title: '优先级',
+      nowrap: true,
+      render: (row) => row.priority ?? 100,
     },
     {
       key: 'enabled',

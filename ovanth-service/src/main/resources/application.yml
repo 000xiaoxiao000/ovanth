@@ -33,6 +33,14 @@ platform:
   frontend-url: "${OVANTH_FRONTEND_URL:http://localhost:5173}"
   cors-origins: "${OVANTH_CORS_ORIGINS:http://localhost:5173}"
   file-storage-dir: "${OVANTH_FILE_STORAGE_DIR:./data/files}"
+  storage:
+    type: "${OVANTH_STORAGE_TYPE:LOCAL}"
+    max-file-size: "${OVANTH_MAX_FILE_SIZE:20MB}"
+    allowed-content-types: ""
+
+ovanth:
+  capability:
+    flow-strategy: "${OVANTH_FLOW_STRATEGY:REJECT}"
 
 tool-gateway:
   base-url: "${AI_TOOL_GATEWAY_BASE_URL:http://localhost:8899}"

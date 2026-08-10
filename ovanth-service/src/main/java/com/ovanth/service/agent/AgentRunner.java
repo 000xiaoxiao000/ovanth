@@ -2,13 +2,15 @@ package com.ovanth.service.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ovanth.service.capability.domain.ResolvedCapability;
+import com.ovanth.service.capability.exec.CapabilityExecutorRegistry;
+import com.ovanth.service.capability.exec.ExecutionPlan;
+import com.ovanth.service.capability.service.CapabilityResolveService;
 import com.ovanth.service.llm.ModelClient;
 import com.ovanth.service.model.AiTaskRequest;
+import com.ovanth.service.platform.tenant.RequestScope;
+import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.repository.AiDraftRepository;
-import com.ovanth.service.security.RequestScope;
-import com.ovanth.service.security.RequestScopeFilter;
-import com.ovanth.service.skill.ResolvedSkill;
-import com.ovanth.service.skill.SkillCatalogService;
 import com.ovanth.service.tool.ToolGatewayClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
+/**
+ * Agent 任务执行器（设计 §7.2 / §10.1 接入点调整）。
+ * 解析链路改用 {@link CapabilityResolveService}（四级优先级链，修复 P2）；
+ * 执行分流改用 {@link CapabilityExecutorRegistry}（PROMPT/TOOL/FLOW，显式降级，修复 P1）；
+ * 异步上下文传播改用 {@link TenantContext#propagate}（修复 P8）。
+ */
 @Service
 public class AgentRunner {
 
@@ -27,22 +35,25 @@ public class AgentRunner {
     private final Executor executor;
     private final ModelClient modelClient;
     private final ToolGatewayClient toolGatewayClient;
-    private final SkillCatalogService skillCatalogService;
+    private final CapabilityResolveService resolveService;
+    private final CapabilityExecutorRegistry executorRegistry;
     private final Map<String, AgentHandler> handlers = new LinkedHashMap<>();
-    private final ThreadLocal<ResolvedSkill> currentSkill = new ThreadLocal<>();
+    private final ThreadLocal<ResolvedCapability> currentCapability = new ThreadLocal<>();
 
     public AgentRunner(AiDraftRepository repository,
                        ObjectMapper objectMapper,
                        @Qualifier("aiTaskExecutor") Executor executor,
                        ModelClient modelClient,
                        ToolGatewayClient toolGatewayClient,
-                       SkillCatalogService skillCatalogService) {
+                       CapabilityResolveService resolveService,
+                       CapabilityExecutorRegistry executorRegistry) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.executor = executor;
         this.modelClient = modelClient;
         this.toolGatewayClient = toolGatewayClient;
-        this.skillCatalogService = skillCatalogService;
+        this.resolveService = resolveService;
+        this.executorRegistry = executorRegistry;
         handlers.put("chat", this::chat);
         handlers.put("model.generate", this::chat);
         handlers.put("skill.run", this::chat);
@@ -53,59 +64,61 @@ public class AgentRunner {
 
     public String submit(AiTaskRequest request) {
         validate(request);
-        ResolvedSkill resolvedSkill = resolveSkill(request);
-        if (resolvedSkill != null) {
-            request.setSkillKey(resolvedSkill.skillKey());
-            request.setSkillVersion(resolvedSkill.skillVersion());
+        ResolvedCapability resolved = resolveSkill(request);
+        if (resolved != null) {
+            request.setSkillKey(resolved.skillKey());
+            request.setSkillVersion(resolved.skillVersion());
         }
         String taskId = UUID.randomUUID().toString().replace("-", "");
-        RequestScope scope = RequestScopeFilter.current();
+        RequestScope scope = TenantContext.current();
         repository.create(taskId, request, toJson(request.getContext()), scope);
-        executor.execute(() -> run(taskId, request, scope, resolvedSkill));
+        executor.execute(TenantContext.propagate(() -> run(taskId, request, resolved)));
         return taskId;
     }
 
     public String execute(AiTaskRequest request) throws Exception {
         validate(request);
-        ResolvedSkill resolvedSkill = resolveSkill(request);
-        currentSkill.set(resolvedSkill);
+        ResolvedCapability resolved = resolveSkill(request);
+        currentCapability.set(resolved);
         try {
             return normalizeJson(handler(request).handle(request));
         } finally {
-            currentSkill.remove();
+            currentCapability.remove();
         }
     }
 
-    private void run(String taskId, AiTaskRequest request, RequestScope scope, ResolvedSkill resolvedSkill) {
-        RequestScopeFilter.set(scope);
-        currentSkill.set(resolvedSkill);
+    private void run(String taskId, AiTaskRequest request, ResolvedCapability resolved) {
+        currentCapability.set(resolved);
         repository.markRunning(taskId);
         try {
             repository.markDone(taskId, normalizeJson(handler(request).handle(request)));
         } catch (Exception e) {
             repository.markFailed(taskId, e.getMessage());
         } finally {
-            currentSkill.remove();
-            RequestScopeFilter.clear();
+            currentCapability.remove();
         }
     }
 
     private AgentHandler handler(AiTaskRequest request) {
-        AgentHandler handler = handlers.get(request.getIntent());
-        if (handler == null) {
+        AgentHandler agentHandler = handlers.get(request.getIntent());
+        if (agentHandler == null) {
             // Business applications may use domain-specific intents while the platform
             // remains generic. Those intents still use the standard chat execution path.
             return this::chat;
         }
-        return handler;
+        return agentHandler;
     }
 
     private String chat(AiTaskRequest request) {
         Map<String, Object> context = request.getContext();
-        String system = text(context.get("system"), "You are a helpful AI assistant.");
-        ResolvedSkill resolvedSkill = currentSkill.get();
-        if (resolvedSkill != null) {
-            system = resolvedSkill.buildSystemPrompt(system);
+        ResolvedCapability resolved = currentCapability.get();
+        ExecutionPlan plan = null;
+        String system;
+        if (resolved != null) {
+            plan = executorRegistry.forKind(resolved.kind()).plan(resolved, request);
+            system = plan.systemPrompt();
+        } else {
+            system = text(context.get("system"), "You are a helpful AI assistant.");
         }
         String user = text(context.get("user"), text(context.get("input"), ""));
         Object toolRequest = context.get("toolRequest");
@@ -114,9 +127,16 @@ public class AgentRunner {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("text", modelClient.generate(system, user));
-        if (resolvedSkill != null) {
-            body.put("skillKey", resolvedSkill.skillKey());
-            body.put("skillVersion", resolvedSkill.skillVersion());
+        if (resolved != null) {
+            body.put("skillKey", resolved.skillKey());
+            body.put("skillVersion", resolved.skillVersion());
+            Map<String, Object> capabilityMeta = new LinkedHashMap<>();
+            capabilityMeta.put("kind", resolved.kind().name());
+            capabilityMeta.put("degraded", plan.degraded());
+            if (plan.degradeReason() != null) {
+                capabilityMeta.put("degradeReason", plan.degradeReason());
+            }
+            body.put("capability", capabilityMeta);
         }
         return toJson(body);
     }
@@ -141,9 +161,8 @@ public class AgentRunner {
         }
     }
 
-    private ResolvedSkill resolveSkill(AiTaskRequest request) {
-        RequestScope scope = RequestScopeFilter.current();
-        return skillCatalogService.resolve(scope, request);
+    private ResolvedCapability resolveSkill(AiTaskRequest request) {
+        return resolveService.resolve(TenantContext.currentTenant(), request);
     }
 
     private String normalizeJson(String value) {
@@ -179,7 +198,8 @@ public class AgentRunner {
             });
             return result;
         }
-        return objectMapper.convertValue(value, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+        return objectMapper.convertValue(value, new com.fasterxml.jackson.core.type.TypeReference<>() {
+        });
     }
 
     private String text(Object value, String fallback) {

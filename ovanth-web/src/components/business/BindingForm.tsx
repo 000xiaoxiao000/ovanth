@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
+import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { APPLICATION_OPTIONS, INTENT_OPTIONS, type Option } from '@/constants/options';
@@ -79,11 +80,15 @@ export function BindingForm({
             checked={value.enabled}
             onChange={(event) => onChange({ enabled: event.target.checked })}
           />
-          <Checkbox
-            label="默认绑定"
-            checked={value.defaultBinding}
-            onChange={(event) => onChange({ defaultBinding: event.target.checked })}
-          />
+          <Field label="优先级（越小越优先）" className="w-36">
+            <Input
+              type="number"
+              value={String(value.priority)}
+              onChange={(event) =>
+                onChange({ priority: Number(event.target.value) || 100 })
+              }
+            />
+          </Field>
         </div>
         <Button onClick={onSubmit} loading={submitting}>
           保存绑定

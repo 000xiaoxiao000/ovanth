@@ -41,6 +41,14 @@ export function FileDetailPanel({
     { label: '显示名称', value: file.displayName || '-' },
     { label: '类型', value: file.contentType || '-' },
     { label: '大小', value: formatBytes(file.sizeBytes) },
+    {
+      label: 'SHA-256',
+      value: file.checksumSha256 ? (
+        <code className="break-all font-mono text-xs text-ink-500">{file.checksumSha256}</code>
+      ) : (
+        '-'
+      ),
+    },
     { label: '更新时间', value: formatTime(file.updatedAt || file.uploadedAt) },
   ];
 

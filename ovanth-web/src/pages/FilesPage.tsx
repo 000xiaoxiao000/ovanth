@@ -228,9 +228,9 @@ export function FilesPage() {
         description: item.description || null,
         instruction: item.instruction || null,
         toolPolicy: item.toolPolicy || null,
+        flowConfig: item.flowConfig || null,
         version: item.version,
         enabled: item.enabled,
-        defaultSkill: item.defaultSkill,
       }));
     if (!items.length) {
       notify('请选择至少一个能力候选', 'err');

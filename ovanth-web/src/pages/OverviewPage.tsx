@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { FileItem, ProviderItem, SkillItem, TaskItem } from '@/api';
+import type { CapabilitySummary, FileItem, ProviderItem, TaskItem } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StatCard } from '@/components/ui/StatCard';
@@ -29,7 +29,7 @@ export function OverviewPage() {
   const navigate = useNavigate();
 
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [skills, setSkills] = useState<SkillItem[]>([]);
+  const [skills, setSkills] = useState<CapabilitySummary[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);

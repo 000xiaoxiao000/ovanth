@@ -25,21 +25,59 @@ export type SkillItem = {
   description?: string | null;
   instruction?: string | null;
   toolPolicy?: string | null;
+  flowConfig?: string | null;
   enabled: boolean;
   defaultSkill?: boolean;
   current?: boolean;
   version: string;
-  publishedAt?: string;
+  publishedAt?: string | null;
+  createdAt?: string | null;
+  status?: string;
+};
+
+/** 能力主档列表项（重构后 /api/console/capabilities） */
+export type CapabilitySummary = {
+  skillKey: string;
+  skillName: string;
+  skillType: string;
+  description?: string | null;
+  enabled: boolean;
+  currentVersion?: string | null;
+  publishedAt?: string | null;
+  versionCount: number;
+};
+
+/** 能力版本项（重构后 /api/console/capabilities/{skillKey}/versions） */
+export type CapabilityVersionSummary = {
+  version: string;
+  status: string;
+  current: boolean;
+  instruction?: string | null;
+  toolPolicy?: string | null;
+  flowConfig?: string | null;
+  sourceType?: string;
+  sourceFileId?: string | null;
+  sourceFileMissing?: boolean;
+  createdAt?: string | null;
+  publishedAt?: string | null;
+};
+
+export type CapabilityDetail = {
+  summary: CapabilitySummary;
+  currentVersion?: CapabilityVersionSummary | null;
+  versions: CapabilityVersionSummary[];
 };
 
 export type BindingItem = {
+  id?: number;
   applicationId: string;
   intent?: string | null;
   skillKey: string;
   enabled: boolean;
+  priority?: number;
   defaultBinding?: boolean;
   bindConfig?: string | null;
-  createdAt?: string;
+  createdAt?: string | null;
 };
 
 export type ProviderItem = {
@@ -63,12 +101,13 @@ export type FileItem = {
   displayName: string;
   contentType?: string | null;
   sizeBytes: number;
+  checksumSha256?: string | null;
   description?: string | null;
   tags?: string | null;
   enabled: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-  uploadedAt?: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  uploadedAt?: string | null;
   tenantId?: string;
   storagePath?: string;
 };
@@ -81,9 +120,10 @@ export type FileSkillPreviewItem = {
   description?: string | null;
   instruction?: string | null;
   toolPolicy?: string | null;
+  flowConfig?: string | null;
   version: string;
   enabled: boolean;
-  defaultSkill: boolean;
+  defaultSkill?: boolean;
   valid: boolean;
   reason?: string | null;
   suggestedSelected: boolean;
@@ -103,9 +143,10 @@ export type FileSkillImportItem = {
   description?: string | null;
   instruction?: string | null;
   toolPolicy?: string | null;
+  flowConfig?: string | null;
   version: string;
   enabled: boolean;
-  defaultSkill: boolean;
+  defaultSkill?: boolean;
 };
 
 export type ConfigResponse = {
@@ -127,14 +168,14 @@ export type ConfigResponse = {
 export type SkillResolveResponse = {
   resolved: boolean;
   tenantId?: string;
-  skillKey?: string;
-  skillVersion?: string;
-  skillName?: string;
-  skillType?: string;
-  description?: string;
-  toolPolicy?: string;
-  applicationId?: string;
-  intent?: string;
+  skillKey?: string | null;
+  skillVersion?: string | null;
+  skillName?: string | null;
+  skillType?: string | null;
+  description?: string | null;
+  toolPolicy?: string | null;
+  applicationId?: string | null;
+  intent?: string | null;
 };
 
 type FetchOptions = RequestInit & { token?: string; tenantId?: string };

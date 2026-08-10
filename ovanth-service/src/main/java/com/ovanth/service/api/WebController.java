@@ -1,11 +1,9 @@
 package com.ovanth.service.api;
 
 import com.ovanth.service.config.PlatformProperties;
+import com.ovanth.service.platform.dto.HomeResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 @RestController
 public class WebController {
@@ -17,12 +15,7 @@ public class WebController {
     }
 
     @GetMapping({"/", "/console"})
-    public Map<String, Object> home() {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("name", "ovanth");
-        body.put("status", "backend-only");
-        body.put("frontendUrl", platformProperties.getFrontendUrl());
-        body.put("apiBase", "/api");
-        return body;
+    public HomeResponse home() {
+        return new HomeResponse("ovanth", "backend-only", platformProperties.getFrontendUrl(), "/api");
     }
 }

@@ -15,29 +15,23 @@ export type ProviderFormValue = {
 };
 
 /**
- * 模型列表。
- * ⚠️ 原实现只传 token（**不带 X-Tenant-Id 头**）。
+ * 模型列表。租户统一走 X-Tenant-Id 头（P8）。
  */
 export async function listProviders(ctx: RequestCtx): Promise<ProviderItem[]> {
-  return apiFetch<ProviderItem[]>(
-    ctx.apiBase,
-    `/console/providers?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    { token: ctx.token },
-  );
+  return apiFetch<ProviderItem[]>(ctx.apiBase, '/console/providers', {
+    token: ctx.token,
+    tenantId: ctx.tenantId,
+  });
 }
 
 /** 保存模型设置。带 token + tenantId 头。 */
 export async function saveProvider(ctx: RequestCtx, form: ProviderFormValue): Promise<void> {
-  await apiFetch<void>(
-    ctx.apiBase,
-    `/console/providers?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    {
-      method: 'POST',
-      token: ctx.token,
-      body: JSON.stringify(form),
-      tenantId: ctx.tenantId,
-    },
-  );
+  await apiFetch<void>(ctx.apiBase, '/console/providers', {
+    method: 'POST',
+    token: ctx.token,
+    body: JSON.stringify(form),
+    tenantId: ctx.tenantId,
+  });
 }
 
 /** 平台信息。带 token + tenantId 头。 */

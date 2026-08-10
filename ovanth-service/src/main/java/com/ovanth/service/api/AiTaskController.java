@@ -5,6 +5,8 @@ import com.ovanth.service.model.AiDraft;
 import com.ovanth.service.model.AiTaskRequest;
 import com.ovanth.service.model.AiTaskResponse;
 import com.ovanth.service.model.ConfirmDraftRequest;
+import com.ovanth.service.platform.dto.TaskDetail;
+import com.ovanth.service.platform.dto.TaskSummary;
 import com.ovanth.service.repository.AiDraftRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,8 +18,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
+/**
+ * AI 任务 API（保持既有行为；返回值统一为 record，消灭手拼 Map）。
+ */
 @RestController
 @RequestMapping("/api/ai/tasks")
 public class AiTaskController {
@@ -43,50 +47,62 @@ public class AiTaskController {
     }
 
     @GetMapping("/{taskId}/draft")
-    public ResponseEntity<Map<String, Object>> getDraft(@PathVariable String taskId) {
+    public ResponseEntity<TaskDetail> getDraft(@PathVariable String taskId) {
         return repository.findByTaskId(taskId)
-                .map(draft -> ResponseEntity.ok(Map.<String, Object>of(
-                        "taskId", draft.getTaskId(),
-                        "status", draft.getStatus().name(),
-                        "skillKey", draft.getSkillKey() == null ? "" : draft.getSkillKey(),
-                        "skillVersion", draft.getSkillVersion() == null ? "" : draft.getSkillVersion(),
-                        "payload", draft.getPayload() == null ? "{}" : draft.getPayload(),
-                        "error", draft.getError() == null ? "" : draft.getError(),
-                        "aiGenerated", draft.isAiGenerated())))
+                .map(TaskDetailMapper::toDetail)
+                .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping("/{taskId}/confirm")
-    public ResponseEntity<Map<String, Object>> confirm(@PathVariable String taskId, @RequestBody ConfirmDraftRequest request) {
+    public ResponseEntity<ConfirmResult> confirm(@PathVariable String taskId,
+                                                 @RequestBody ConfirmDraftRequest request) {
         if (repository.findByTaskId(taskId).isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         repository.confirm(taskId, request.isConfirmed());
-        return ResponseEntity.ok(Map.of("taskId", taskId, "confirmed", request.isConfirmed()));
+        return ResponseEntity.ok(new ConfirmResult(taskId, request.isConfirmed()));
     }
 
     @GetMapping("/sessions/{sessionId}/tasks")
-    public ResponseEntity<List<Map<String, Object>>> listSessionTasks(@PathVariable String sessionId,
-                                                                      @RequestParam(defaultValue = "20") int limit) {
+    public ResponseEntity<List<TaskSummary>> listSessionTasks(@PathVariable String sessionId,
+                                                              @RequestParam(defaultValue = "20") int limit) {
         List<AiDraft> drafts = repository.findBySessionId(sessionId, Math.min(Math.max(limit, 1), 100));
         if (drafts.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        List<Map<String, Object>> body = drafts.stream()
-                .map(d -> {
-                    Map<String, Object> item = new java.util.LinkedHashMap<>();
-                    item.put("taskId", d.getTaskId());
-                    item.put("applicationId", d.getApplicationId());
-                    item.put("intent", d.getIntent());
-                    item.put("skillKey", d.getSkillKey() == null ? "" : d.getSkillKey());
-                    item.put("skillVersion", d.getSkillVersion() == null ? "" : d.getSkillVersion());
-                    item.put("status", d.getStatus().name());
-                    item.put("aiGenerated", d.isAiGenerated());
-                    item.put("createdAt", d.getCreatedAt() == null ? "" : d.getCreatedAt().toString());
-                    item.put("confirmedAt", d.getConfirmedAt() == null ? "" : d.getConfirmedAt().toString());
-                    return item;
-                })
-                .toList();
-        return ResponseEntity.ok(body);
+        return ResponseEntity.ok(drafts.stream().map(TaskDetailMapper::toSummary).toList());
+    }
+
+    public record ConfirmResult(String taskId, boolean confirmed) {
+    }
+
+    /** 与 TaskConsoleController 共用的 AiDraft → record 映射。 */
+    static final class TaskDetailMapper {
+        private TaskDetailMapper() {
+        }
+
+        static TaskSummary toSummary(AiDraft d) {
+            return new TaskSummary(
+                    d.getTaskId(),
+                    d.getApplicationId(),
+                    d.getIntent(),
+                    d.getSessionId(),
+                    d.getSkillKey(),
+                    d.getSkillVersion(),
+                    d.getStatus().name(),
+                    d.isAiGenerated(),
+                    d.getCreatedAt(),
+                    d.getConfirmedAt());
+        }
+
+        static TaskDetail toDetail(AiDraft d) {
+            return new TaskDetail(
+                    toSummary(d),
+                    d.getContext(),
+                    d.getPayload(),
+                    d.getError(),
+                    d.getUpdatedAt());
+        }
     }
 }

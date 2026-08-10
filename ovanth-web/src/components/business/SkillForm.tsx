@@ -8,7 +8,6 @@ import { Textarea } from '@/components/ui/Textarea';
 import {
   SKILL_TYPE_OPTIONS,
   SKILL_VERSION_OPTIONS,
-  TOOL_POLICY_OPTIONS,
   type Option,
 } from '@/constants/options';
 import type { SkillFormValue } from '@/services/skillService';
@@ -24,13 +23,15 @@ export type SkillFormProps = {
 };
 
 /**
- * 新增 / 编辑能力表单。
+ * 新增 / 编辑能力表单（重构后：主档元信息 + 版本内容，按类型差异化校验）。
+ * TOOL 类型 tool_policy 需为含 tools 数组的 JSON；FLOW 类型 flow_config 需为合法 JSON。
  * 通过 forwardRef 暴露容器节点，供「编辑」时 scrollIntoView 定位。
  */
 export const SkillForm = forwardRef<HTMLDivElement, SkillFormProps>(function SkillForm(
   { value, onChange, onPresetChange, onSubmit, skillOptions, submitting = false },
   ref,
 ) {
+  const isFlow = value.skillType === 'FLOW';
   return (
     <div ref={ref} className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -96,18 +97,28 @@ export const SkillForm = forwardRef<HTMLDivElement, SkillFormProps>(function Ski
         />
       </Field>
 
-      <Field label="外部系统限制">
-        <Select
+      <Field
+        label="工具策略 tool_policy（TOOL 类型必填）"
+        hint={value.skillType === 'TOOL' ? '需为含 tools 数组的合法 JSON' : undefined}
+      >
+        <Textarea
           value={value.toolPolicy}
+          placeholder='{"tools":[{"name":"query_asset"}]}'
+          rows={3}
           onChange={(event) => onChange({ toolPolicy: event.target.value })}
-        >
-          {TOOL_POLICY_OPTIONS.map((option) => (
-            <option key={option.value || 'none'} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
+        />
       </Field>
+
+      {isFlow ? (
+        <Field label="流程配置 flow_config（FLOW 类型必填）" hint="需为合法 JSON">
+          <Textarea
+            value={value.flowConfig}
+            placeholder='{"steps":[]}'
+            rows={3}
+            onChange={(event) => onChange({ flowConfig: event.target.value })}
+          />
+        </Field>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <div className="flex flex-wrap items-center gap-4">
@@ -117,7 +128,7 @@ export const SkillForm = forwardRef<HTMLDivElement, SkillFormProps>(function Ski
             onChange={(event) => onChange({ enabled: event.target.checked })}
           />
           <Checkbox
-            label="当前版本"
+            label="保存后发布为当前版本"
             checked={value.defaultSkill}
             onChange={(event) => onChange({ defaultSkill: event.target.checked })}
           />

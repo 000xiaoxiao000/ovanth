@@ -1,0 +1,287 @@
+classDiagram
+    direction LR
+
+    %% ===== 能力中心 domain =====
+    class Capability {
+        +Long id
+        +String tenantId
+        +String skillKey
+        +String skillName
+        +CapabilityKind skillType
+        +String description
+        +boolean enabled
+        +Long currentVersionId
+        +OffsetDateTime createdAt
+        +OffsetDateTime updatedAt
+    }
+
+    class CapabilityVersion {
+        +Long id
+        +String tenantId
+        +Long skillId
+        +String version
+        +VersionStatus status
+        +String instruction
+        +String toolPolicy
+        +String flowConfig
+        +VersionSource sourceType
+        +String sourceFileId
+        +String sourceDigest
+        +OffsetDateTime publishedAt
+    }
+
+    class CapabilityBinding {
+        +Long id
+        +String tenantId
+        +String applicationId
+        +String intent
+        +String skillKey
+        +boolean enabled
+        +int priority
+        +String bindConfig
+    }
+
+    class ResolvedCapability {
+        +Capability capability
+        +CapabilityVersion version
+        +CapabilityBinding binding
+        +CapabilityKind kind()
+        +String skillKey()
+        +String skillVersion()
+    }
+
+    class CapabilityKind {
+        <<enumeration>>
+        PROMPT
+        TOOL
+        FLOW
+    }
+    class VersionStatus {
+        <<enumeration>>
+        DRAFT
+        PUBLISHED
+        ARCHIVED
+    }
+    class VersionSource {
+        <<enumeration>>
+        MANUAL
+        FILE_IMPORT
+        API
+    }
+
+    %% ===== 能力中心 service / repository =====
+    class CapabilityRepository {
+        +Optional~Capability~ findByKey(String tenantId, String skillKey)
+        +List~Capability~ listByTenant(String tenantId)
+        +Long insert(String tenantId, Capability c)
+        +void updateMeta(String tenantId, Capability c)
+        +void updateCurrentVersion(String tenantId, String skillKey, Long versionId)
+        +void deleteByKey(String tenantId, String skillKey)
+    }
+
+    class CapabilityVersionRepository {
+        +Optional~CapabilityVersion~ findById(Long id)
+        +Optional~CapabilityVersion~ findBySkillAndVersion(Long skillId, String version)
+        +List~CapabilityVersion~ listBySkill(Long skillId)
+        +List~CapabilityVersion~ listBySourceFile(String tenantId, String fileId)
+        +Long insert(CapabilityVersion v)
+        +void updateContent(CapabilityVersion v)
+        +void updateStatus(Long id, VersionStatus status)
+    }
+
+    class CapabilityBindingRepository {
+        +List~CapabilityBinding~ list(String tenantId, String applicationId)
+        +Optional~CapabilityBinding~ resolveBest(String tenantId, String applicationId, String intent)
+        +void upsert(String tenantId, CapabilityBinding b)
+        +void delete(String tenantId, long id)
+    }
+
+    class CapabilityValidator {
+        +void validateMeta(CapabilityUpsertRequest req)
+        +void validateVersion(CapabilityKind kind, CapabilityVersion v)
+    }
+
+    class CapabilityCatalogService {
+        +List~CapabilitySummary~ list(String tenantId)
+        +CapabilityDetail detail(String tenantId, String skillKey)
+        +List~CapabilityVersionSummary~ versions(String tenantId, String skillKey)
+    }
+
+    class CapabilityCommandService {
+        +void createOrUpdate(String tenantId, CapabilityUpsertRequest req)
+        +void saveVersion(String tenantId, String skillKey, CapabilityVersionUpsertRequest req)
+        +void publish(String tenantId, String skillKey, String version)
+        +void archive(String tenantId, String skillKey, String version)
+        +void setEnabled(String tenantId, String skillKey, boolean enabled)
+        +void delete(String tenantId, String skillKey)
+    }
+
+    class CapabilityResolveService {
+        +ResolvedCapability resolve(String tenantId, AiTaskRequest request)
+    }
+
+    %% ===== 能力执行 =====
+    class CapabilityExecutor {
+        <<interface>>
+        +CapabilityKind kind()
+        +ExecutionPlan plan(ResolvedCapability c, AiTaskRequest req)
+    }
+    class PromptCapabilityExecutor
+    class ToolCapabilityExecutor
+    class FlowCapabilityExecutor
+    class CapabilityExecutorRegistry {
+        +CapabilityExecutor forKind(CapabilityKind kind)
+    }
+    class ExecutionPlan {
+        +String systemPrompt
+        +List~String~ declaredTools
+        +boolean degraded
+        +String degradeReason
+    }
+
+    %% ===== 文件中心 =====
+    class AssetFile {
+        +Long id
+        +String tenantId
+        +String fileId
+        +String originalName
+        +String displayName
+        +String contentType
+        +long sizeBytes
+        +FileStatus status
+        +StorageRef storageRef
+        +String description
+        +String tags
+        +boolean enabled
+        +OffsetDateTime createdAt
+    }
+    class StorageRef {
+        +String storageType
+        +String relativePath
+        +String checksumSha256
+    }
+    class FileStatus {
+        <<enumeration>>
+        PENDING
+        ACTIVE
+        DELETED
+    }
+
+    class AssetFileRepository {
+        +List~AssetFile~ listActive(String tenantId)
+        +Optional~AssetFile~ findActive(String tenantId, String fileId)
+        +void insertPending(String tenantId, AssetFile f)
+        +void markActive(String tenantId, String fileId, StorageRef ref, long size)
+        +void updateMeta(String tenantId, String fileId, FileUpdateRequest req)
+        +void markDeleted(String tenantId, String fileId)
+        +void purge(String tenantId, String fileId)
+    }
+
+    class StorageProvider {
+        <<interface>>
+        +String type()
+        +StoredObject put(StorageKey key, InputStream in, String contentType)
+        +InputStream open(StoredObject ref)
+        +Resource asResource(StoredObject ref)
+        +void delete(StoredObject ref)
+        +boolean exists(StoredObject ref)
+    }
+    class LocalStorageProvider {
+        -Path root
+        -Path resolveSafely(StoredObject ref)
+    }
+    class StorageProviderRegistry {
+        +StorageProvider forType(String storageType)
+        +StorageProvider defaultProvider()
+    }
+    class StoredObject {
+        +String storageType
+        +String relativePath
+        +long sizeBytes
+        +String checksumSha256
+    }
+    class StorageKey {
+        +String tenantId
+        +String fileId
+        +String originalName
+    }
+
+    class AssetFileService {
+        +List~FileSummary~ list(String tenantId)
+        +FileDetail detail(String tenantId, String fileId)
+        +FileSummary upload(String tenantId, MultipartFile file, FileUpdateRequest meta)
+        +void update(String tenantId, String fileId, FileUpdateRequest req)
+        +void delete(String tenantId, String fileId)
+    }
+    class FileContentService {
+        +Resource asDownload(String tenantId, String fileId)
+        +String readText(String tenantId, String fileId)
+        +String digest(String tenantId, String fileId)
+    }
+
+    %% ===== 编排层 =====
+    class CapabilityDocumentParser {
+        +List~ImportPreviewItem~ parse(String text, String fallbackName)
+    }
+    class FileToCapabilityImportService {
+        +ImportPreviewResponse preview(String tenantId, String fileId)
+        +ImportResultResponse importSelected(String tenantId, String fileId, ImportRequest req)
+    }
+
+    %% ===== 平台 =====
+    class TenantContext {
+        +RequestScope current()$
+        +String currentTenant()$
+        +Runnable propagate(Runnable task)$
+    }
+    class AgentRunner {
+        +String submit(AiTaskRequest req)
+        +String execute(AiTaskRequest req)
+    }
+
+    %% ===== 关系 =====
+    Capability "1" *-- "0..*" CapabilityVersion : owns - FK cascade
+    Capability --> CapabilityKind
+    CapabilityVersion --> VersionStatus
+    CapabilityVersion --> VersionSource
+    Capability ..> CapabilityVersion : currentVersionId weak ptr
+    CapabilityVersion ..> AssetFile : sourceFileId weak ref
+
+    ResolvedCapability o-- Capability
+    ResolvedCapability o-- CapabilityVersion
+    ResolvedCapability o-- CapabilityBinding
+
+    CapabilityCatalogService --> CapabilityRepository
+    CapabilityCatalogService --> CapabilityVersionRepository
+    CapabilityCommandService --> CapabilityRepository
+    CapabilityCommandService --> CapabilityVersionRepository
+    CapabilityCommandService --> CapabilityValidator
+    CapabilityResolveService --> CapabilityRepository
+    CapabilityResolveService --> CapabilityVersionRepository
+    CapabilityResolveService --> CapabilityBindingRepository
+    CapabilityResolveService ..> ResolvedCapability : creates
+
+    CapabilityExecutor <|.. PromptCapabilityExecutor
+    CapabilityExecutor <|.. ToolCapabilityExecutor
+    CapabilityExecutor <|.. FlowCapabilityExecutor
+    CapabilityExecutorRegistry o-- CapabilityExecutor
+    CapabilityExecutor ..> ExecutionPlan : produces
+
+    AgentRunner --> CapabilityResolveService
+    AgentRunner --> CapabilityExecutorRegistry
+    AgentRunner --> TenantContext
+
+    AssetFile *-- StorageRef
+    AssetFile --> FileStatus
+    AssetFileService --> AssetFileRepository
+    AssetFileService --> StorageProviderRegistry
+    FileContentService --> AssetFileRepository
+    FileContentService --> StorageProviderRegistry
+    StorageProvider <|.. LocalStorageProvider
+    StorageProviderRegistry o-- StorageProvider
+    StorageProvider ..> StoredObject : returns
+    StorageProvider ..> StorageKey : accepts
+
+    FileToCapabilityImportService --> FileContentService
+    FileToCapabilityImportService --> CapabilityCommandService
+    FileToCapabilityImportService --> CapabilityDocumentParser

@@ -3,8 +3,8 @@ package com.ovanth.service.repository;
 import com.ovanth.service.model.AiDraft;
 import com.ovanth.service.model.AiDraftStatus;
 import com.ovanth.service.model.AiTaskRequest;
-import com.ovanth.service.security.RequestScope;
-import com.ovanth.service.security.RequestScopeFilter;
+import com.ovanth.service.platform.tenant.RequestScope;
+import com.ovanth.service.platform.tenant.TenantContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -35,7 +35,7 @@ public class AiDraftRepository {
     }
 
     public Optional<AiDraft> findByTaskId(String taskId) {
-        RequestScope scope = RequestScopeFilter.current();
+        RequestScope scope = TenantContext.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? AND task_id = ?",
                         rowMapper(), scope.tenantId(), taskId)
                 .stream()
@@ -43,42 +43,42 @@ public class AiDraftRepository {
     }
 
     public List<AiDraft> findBySessionId(String sessionId, int limit) {
-        RequestScope scope = RequestScopeFilter.current();
+        RequestScope scope = TenantContext.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? AND session_id = ? ORDER BY created_at DESC LIMIT ?",
                 rowMapper(), scope.tenantId(), sessionId, limit);
     }
 
     public List<AiDraft> listRecent(int limit) {
-        RequestScope scope = RequestScopeFilter.current();
+        RequestScope scope = TenantContext.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?",
                 rowMapper(), scope.tenantId(), limit);
     }
 
     public List<AiDraft> findByStatus(String status, int limit) {
-        RequestScope scope = RequestScopeFilter.current();
+        RequestScope scope = TenantContext.current();
         return jdbc.query("SELECT * FROM " + TABLE + " WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT ?",
                 rowMapper(), scope.tenantId(), status, limit);
     }
 
     public void markRunning(String taskId) {
         jdbc.update("UPDATE " + TABLE + " SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND task_id = ?",
-                AiDraftStatus.RUNNING.name(), RequestScopeFilter.current().tenantId(), taskId);
+                AiDraftStatus.RUNNING.name(), TenantContext.current().tenantId(), taskId);
     }
 
     public void markDone(String taskId, String payloadJson) {
         jdbc.update("UPDATE " + TABLE + " SET status = ?, payload = ?, error = NULL, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND task_id = ?",
-                AiDraftStatus.DONE.name(), payloadJson, RequestScopeFilter.current().tenantId(), taskId);
+                AiDraftStatus.DONE.name(), payloadJson, TenantContext.current().tenantId(), taskId);
     }
 
     public void markFailed(String taskId, String error) {
         jdbc.update("UPDATE " + TABLE + " SET status = ?, error = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND task_id = ?",
-                AiDraftStatus.FAILED.name(), error, RequestScopeFilter.current().tenantId(), taskId);
+                AiDraftStatus.FAILED.name(), error, TenantContext.current().tenantId(), taskId);
     }
 
     public void confirm(String taskId, boolean confirmed) {
         AiDraftStatus status = confirmed ? AiDraftStatus.CONFIRMED : AiDraftStatus.REJECTED;
         jdbc.update("UPDATE " + TABLE + " SET status = ?, confirmed_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE confirmed_at END, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND task_id = ?",
-                status.name(), confirmed, RequestScopeFilter.current().tenantId(), taskId);
+                status.name(), confirmed, TenantContext.current().tenantId(), taskId);
     }
 
     private RowMapper<AiDraft> rowMapper() {

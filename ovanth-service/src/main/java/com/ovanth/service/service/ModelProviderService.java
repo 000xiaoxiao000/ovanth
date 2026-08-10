@@ -3,8 +3,7 @@ package com.ovanth.service.service;
 import com.ovanth.service.config.AiProperties;
 import com.ovanth.service.model.ModelProvider;
 import com.ovanth.service.repository.ModelProviderRepository;
-import com.ovanth.service.security.RequestScope;
-import com.ovanth.service.security.RequestScopeFilter;
+import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.security.SecretProtector;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -29,8 +28,7 @@ public class ModelProviderService {
     }
 
     public ResolvedProvider resolve() {
-        RequestScope scope = RequestScopeFilter.current();
-        return repository.findDefault(scope.tenantId())
+        return repository.findDefault(TenantContext.currentTenant())
                 .map(p -> new ResolvedProvider(p.baseUrl(), p.model(), secrets.decrypt(p.encryptedApiKey()),
                         p.maxTokens(), p.temperature(), p.timeoutSeconds()))
                 .orElse(new ResolvedProvider(defaults.getBaseUrl(), defaults.getModel(), defaults.getApiKey(),

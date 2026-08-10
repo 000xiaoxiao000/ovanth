@@ -16,21 +16,17 @@ export type FileFormValue = {
 
 export type SkillImportResult = { imported: number };
 
-/**
- * 文件列表。
- * ⚠️ 原实现只传 token（**不带 X-Tenant-Id 头**）。
- */
+/** 文件列表。租户统一走 X-Tenant-Id 头（P8）。 */
 export async function listFiles(ctx: RequestCtx): Promise<FileItem[]> {
-  return apiFetch<FileItem[]>(
-    ctx.apiBase,
-    `/console/files?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    { token: ctx.token },
-  );
+  return apiFetch<FileItem[]>(ctx.apiBase, '/console/files', {
+    token: ctx.token,
+    tenantId: ctx.tenantId,
+  });
 }
 
 /**
  * 上传文件（多文件）。
- * ⚠️ FormData 必须 append 空的 description / tags（原 App.tsx L829-L830）。
+ * FormData 需 append 空的 description / tags（后端 FileConsoleController 读取请求参数）。
  */
 export async function uploadFiles(
   ctx: RequestCtx,
@@ -41,60 +37,43 @@ export async function uploadFiles(
   list.forEach((file) => formData.append('files', file));
   formData.append('description', '');
   formData.append('tags', '');
-  return apiFetch<FileItem[]>(
-    ctx.apiBase,
-    `/console/files?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    {
-      method: 'POST',
-      token: ctx.token,
-      tenantId: ctx.tenantId,
-      body: formData,
-    },
-  );
+  return apiFetch<FileItem[]>(ctx.apiBase, '/console/files', {
+    method: 'POST',
+    token: ctx.token,
+    tenantId: ctx.tenantId,
+    body: formData,
+  });
 }
 
-/** 更新文件信息。带 token + tenantId 头。 */
+/** 更新文件信息。 */
 export async function updateFile(
   ctx: RequestCtx,
   fileId: string,
   form: FileFormValue,
 ): Promise<void> {
-  await apiFetch<void>(
-    ctx.apiBase,
-    `/console/files/${encodeURIComponent(fileId)}?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    {
-      method: 'PUT',
-      token: ctx.token,
-      tenantId: ctx.tenantId,
-      body: JSON.stringify(form),
-    },
-  );
+  await apiFetch<void>(ctx.apiBase, `/console/files/${encodeURIComponent(fileId)}`, {
+    method: 'PUT',
+    token: ctx.token,
+    tenantId: ctx.tenantId,
+    body: JSON.stringify(form),
+  });
 }
 
-/** 删除文件。带 token + tenantId 头。 */
+/** 删除文件。 */
 export async function deleteFile(ctx: RequestCtx, fileId: string): Promise<void> {
-  await apiFetch<void>(
-    ctx.apiBase,
-    `/console/files/${encodeURIComponent(fileId)}?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    {
-      method: 'DELETE',
-      token: ctx.token,
-      tenantId: ctx.tenantId,
-    },
-  );
+  await apiFetch<void>(ctx.apiBase, `/console/files/${encodeURIComponent(fileId)}`, {
+    method: 'DELETE',
+    token: ctx.token,
+    tenantId: ctx.tenantId,
+  });
 }
 
-/**
- * 下载文件：blob → objectURL → 隐藏 <a> 点击 → revoke（原 App.tsx L874-L891 全流程照抄）。
- */
+/** 下载文件：blob → objectURL → 隐藏 <a> 点击 → revoke。 */
 export async function downloadFile(ctx: RequestCtx, file: FileItem): Promise<void> {
   const blob = await apiFetchBlob(
     ctx.apiBase,
-    `/console/files/${encodeURIComponent(file.fileId)}/download?tenantId=${encodeURIComponent(ctx.tenantId)}`,
-    {
-      token: ctx.token,
-      tenantId: ctx.tenantId,
-    },
+    `/console/files/${encodeURIComponent(file.fileId)}/download`,
+    { token: ctx.token, tenantId: ctx.tenantId },
   );
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -106,19 +85,19 @@ export async function downloadFile(ctx: RequestCtx, file: FileItem): Promise<voi
   window.URL.revokeObjectURL(url);
 }
 
-/** 解析文件中的能力候选。带 token + tenantId 头。 */
+/** 解析文件中的能力候选。 */
 export async function previewSkillImport(
   ctx: RequestCtx,
   fileId: string,
 ): Promise<FileSkillPreviewResponse> {
   return apiFetch<FileSkillPreviewResponse>(
     ctx.apiBase,
-    `/console/files/${encodeURIComponent(fileId)}/skill-preview?tenantId=${encodeURIComponent(ctx.tenantId)}`,
+    `/console/files/${encodeURIComponent(fileId)}/capability-preview`,
     { token: ctx.token, tenantId: ctx.tenantId },
   );
 }
 
-/** 导入选中的能力候选。带 token + tenantId 头。 */
+/** 导入选中的能力候选（整体事务：任一失败全部回滚）。 */
 export async function importSkills(
   ctx: RequestCtx,
   fileId: string,
@@ -126,7 +105,7 @@ export async function importSkills(
 ): Promise<SkillImportResult> {
   return apiFetch<SkillImportResult>(
     ctx.apiBase,
-    `/console/files/${encodeURIComponent(fileId)}/skill-import?tenantId=${encodeURIComponent(ctx.tenantId)}`,
+    `/console/files/${encodeURIComponent(fileId)}/capability-import`,
     {
       method: 'POST',
       token: ctx.token,

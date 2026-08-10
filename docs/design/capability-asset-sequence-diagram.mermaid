@@ -1,0 +1,136 @@
+sequenceDiagram
+    autonumber
+    actor U as 控制台用户
+    participant W as ovanth-web
+    participant F as TenantContextFilter
+    participant I as ConsoleTokenInterceptor
+    participant FC as FileConsoleController
+    participant AFS as AssetFileService
+    participant AFR as AssetFileRepository
+    participant SPR as StorageProviderRegistry
+    participant LSP as LocalStorageProvider
+    participant IC as CapabilityImportController
+    participant IMP as FileToCapabilityImportService
+    participant FCS as FileContentService
+    participant PAR as CapabilityDocumentParser
+    participant CCS as CapabilityCommandService
+    participant CV as CapabilityValidator
+    participant CR as CapabilityRepository
+    participant CVR as CapabilityVersionRepository
+    participant AR as AgentRunner
+    participant CRS as CapabilityResolveService
+    participant CBR as CapabilityBindingRepository
+    participant REG as CapabilityExecutorRegistry
+    participant EX as CapabilityExecutor
+    participant MC as ModelClient
+
+    rect rgb(238, 245, 255)
+    Note over U,LSP: 阶段一 上传文件（两阶段落库，先库后盘）
+    U->>W: 选择文件上传
+    W->>F: POST /api/console/files (X-Tenant-Id, X-Console-Token)
+    F->>F: TenantContext.set(RequestScope.from(header))
+    F->>I: doFilter
+    I->>I: 校验 console-token（未配置则放行）
+    I->>FC: uploadFiles(files, meta)
+    FC->>AFS: upload(tenantId, file, meta)
+    AFS->>AFS: 校验大小 / contentType
+    AFS->>AFR: [TX1] insertPending(fileId, status=PENDING)
+    AFR-->>AFS: ok（已提交）
+    AFS->>SPR: defaultProvider()
+    SPR-->>AFS: LocalStorageProvider
+    AFS->>LSP: put(StorageKey(tenant,fileId,name), stream, contentType)
+    LSP->>LSP: 生成 {tenant}/{yyyyMM}/{fileId}{ext}，流式写盘并算 sha256
+    LSP-->>AFS: StoredObject(LOCAL, relativePath, size, sha256)
+    AFS->>AFR: [TX2] markActive(fileId, storageRef, size)
+    AFR-->>AFS: ok（已提交）
+    AFS-->>FC: FileSummary
+    FC-->>W: 200 FileSummary[]
+    Note right of AFS: 任一步失败 → 补偿 delete 盘 + purge 行<br/>最坏残留 PENDING 脏行（不可见），无孤儿文件
+    end
+
+    rect rgb(240, 250, 240)
+    Note over U,CVR: 阶段二 从文件导入能力（带溯源，整体事务）
+    U->>W: 点击「解析能力」
+    W->>IC: GET /api/console/files/{fileId}/capability-preview
+    IC->>IMP: preview(tenantId, fileId)
+    IMP->>FCS: readText(tenantId, fileId)
+    FCS->>AFR: findActive(tenantId, fileId)
+    AFR-->>FCS: AssetFile(storageRef)
+    FCS->>SPR: forType(storageRef.storageType)
+    SPR-->>FCS: LocalStorageProvider
+    FCS->>LSP: open(StoredObject)
+    LSP->>LSP: resolveSafely：normalize + startsWith(root) 归属校验
+    LSP-->>FCS: InputStream
+    FCS-->>IMP: text + digest
+    IMP->>PAR: parse(text, file.displayName)
+    PAR-->>IMP: List<ImportPreviewItem>（含 valid / reason）
+    IMP-->>IC: ImportPreviewResponse
+    IC-->>W: 200 预览列表（无效项标红）
+
+    U->>W: 勾选条目并确认导入
+    W->>IC: POST /api/console/files/{fileId}/capability-import
+    IC->>IMP: importSelected(tenantId, fileId, items)
+    IMP->>IMP: [TX] 开启事务
+    IMP->>IMP: 过滤 selected && valid（无效项直接 rejected，修复 P4）
+    loop 每个有效条目
+        IMP->>CCS: saveVersion(tenantId, skillKey, req{sourceType=FILE_IMPORT, sourceFileId, sourceDigest})
+        CCS->>CV: validateVersion(kind, version)
+        CV-->>CCS: ok / IllegalArgumentException
+        CCS->>CR: findByKey(tenantId, skillKey)
+        alt 能力不存在
+            CCS->>CR: insert(Capability)
+            CR-->>CCS: skillId
+        end
+        CCS->>CVR: insert(CapabilityVersion status=DRAFT)
+        CVR-->>CCS: versionId
+        opt 请求要求直接发布
+            CCS->>CVR: updateStatus(versionId, PUBLISHED)
+            CCS->>CR: updateCurrentVersion(skillKey, versionId)
+        end
+    end
+    IMP->>IMP: [TX] 提交（任一失败则整体回滚）
+    IMP-->>IC: ImportResultResponse(imported, rejected[])
+    IC-->>W: 200
+    end
+
+    rect rgb(255, 248, 238)
+    Note over AR,MC: 阶段三 任务执行（四级解析 + 类型分流 + 显式降级）
+    AR->>CRS: resolve(tenantId, AiTaskRequest)
+    alt 显式指定 skillKey
+        CRS->>CR: findByKey(tenantId, skillKey)
+        CR-->>CRS: Capability
+    else 未指定 skillKey
+        CRS->>CBR: resolveBest(tenantId, applicationId, intent)
+        Note right of CBR: 单条 SQL 四级优先级<br/>(app,intent) > (app,'') > ('*',intent) > ('*','')<br/>同层按 priority, id
+        CBR-->>CRS: CapabilityBinding 或 empty
+        opt 无绑定命中
+            CRS-->>AR: null（走裸 prompt，行为兼容）
+        end
+        CRS->>CR: findByKey(tenantId, binding.skillKey)
+        CR-->>CRS: Capability
+    end
+    CRS->>CRS: 校验 enabled，否则 CapabilityDisabledException
+    alt 请求指定了 version
+        CRS->>CVR: findBySkillAndVersion(skillId, version)
+    else 使用当前版本
+        CRS->>CVR: findById(capability.currentVersionId)
+        Note right of CVR: currentVersionId 为 NULL →<br/>CapabilityNotPublishedException（不再静默兜底）
+    end
+    CVR-->>CRS: CapabilityVersion
+    CRS-->>AR: ResolvedCapability
+
+    AR->>REG: forKind(resolved.kind())
+    REG-->>AR: CapabilityExecutor
+    AR->>EX: plan(resolved, request)
+    alt kind = PROMPT
+        EX-->>AR: ExecutionPlan(systemPrompt, degraded=false)
+    else kind = TOOL
+        EX->>EX: 解析校验 tool_policy，注入工具清单
+        EX-->>AR: ExecutionPlan(degraded=true, TOOL_ORCHESTRATION_NOT_IMPLEMENTED)
+    else kind = FLOW
+        EX-->>AR: CapabilityNotExecutableException（默认 REJECT 策略）
+    end
+    AR->>MC: generate(plan.systemPrompt, userText)
+    MC-->>AR: text
+    AR-->>AR: 响应体附带 capability{kind, degraded, degradeReason}
+    end

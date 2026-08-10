@@ -1,4 +1,4 @@
-import type { SkillItem } from '@/api';
+import type { CapabilityVersionSummary } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -6,29 +6,36 @@ import { StatusTag } from '@/components/ui/StatusTag';
 import { formatTime } from '@/lib/format';
 
 export type SkillVersionTableProps = {
-  rows: SkillItem[];
+  rows: CapabilityVersionSummary[];
   loading?: boolean;
   /** 正在编辑的版本，格式 `${skillKey}@${version}`，命中的行高亮 */
   editingKey: string;
-  onEdit: (item: SkillItem) => void;
-  onToggleEnabled: (item: SkillItem, enabled: boolean) => void;
+  skillKey: string;
+  onEdit: (item: CapabilityVersionSummary) => void;
   onPublish: (skillKey: string, version: string) => void;
-  onDelete: (item: SkillItem) => void;
+  /** 归档版本（新模型版本不可物理删除） */
+  onArchive: (item: CapabilityVersionSummary) => void;
   empty?: string;
 };
 
-/** 版本历史：编辑 / 启用停用 / 设为当前 / 删除，四个行操作与原实现一致。 */
+/** 版本历史：编辑 / 设为当前 / 归档，状态列展示 DRAFT/PUBLISHED/ARCHIVED。 */
 export function SkillVersionTable({
   rows,
   loading = false,
   editingKey,
+  skillKey,
   onEdit,
-  onToggleEnabled,
   onPublish,
-  onDelete,
+  onArchive,
   empty = '点击一个能力查看版本',
 }: SkillVersionTableProps) {
-  const columns: Column<SkillItem>[] = [
+  const statusTone = (status: string): 'success' | 'warning' | 'neutral' => {
+    if (status === 'PUBLISHED') return 'success';
+    if (status === 'ARCHIVED') return 'neutral';
+    return 'warning';
+  };
+
+  const columns: Column<CapabilityVersionSummary>[] = [
     {
       key: 'version',
       title: '版本',
@@ -41,12 +48,12 @@ export function SkillVersionTable({
       ),
     },
     {
-      key: 'enabled',
+      key: 'status',
       title: '状态',
       nowrap: true,
       render: (row) => (
-        <StatusTag tone={row.enabled ? 'success' : 'neutral'} size="sm">
-          {row.enabled ? '启用' : '停用'}
+        <StatusTag tone={statusTone(row.status)} size="sm">
+          {row.status}
         </StatusTag>
       ),
     },
@@ -57,9 +64,11 @@ export function SkillVersionTable({
       render: (row) => formatTime(row.publishedAt),
     },
     {
-      key: 'description',
-      title: '说明',
-      render: (row) => <span className="text-ink-500">{row.description || '-'}</span>,
+      key: 'instruction',
+      title: '处理要求',
+      render: (row) => (
+        <span className="line-clamp-2 text-ink-500">{row.instruction || '-'}</span>
+      ),
     },
     {
       key: 'actions',
@@ -78,36 +87,30 @@ export function SkillVersionTable({
           >
             编辑
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleEnabled(row, !row.enabled);
-            }}
-          >
-            {row.enabled ? '停用' : '启用'}
-          </Button>
-          <Button
-            size="sm"
-            variant="success"
-            onClick={(event) => {
-              event.stopPropagation();
-              onPublish(row.skillKey, row.version);
-            }}
-          >
-            设为当前
-          </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            onClick={(event) => {
-              event.stopPropagation();
-              onDelete(row);
-            }}
-          >
-            删除
-          </Button>
+          {row.status !== 'ARCHIVED' && !row.current ? (
+            <Button
+              size="sm"
+              variant="success"
+              onClick={(event) => {
+                event.stopPropagation();
+                onPublish(skillKey, row.version);
+              }}
+            >
+              设为当前
+            </Button>
+          ) : null}
+          {row.status !== 'ARCHIVED' ? (
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={(event) => {
+                event.stopPropagation();
+                onArchive(row);
+              }}
+            >
+              归档
+            </Button>
+          ) : null}
         </div>
       ),
     },
@@ -117,8 +120,7 @@ export function SkillVersionTable({
     <DataTable
       columns={columns}
       rows={rows}
-      // 与 editingKey 同格式，便于 DataTable 直接命中高亮
-      rowKey={(row) => `${row.skillKey}@${row.version}`}
+      rowKey={(row) => `${skillKey}@${row.version}`}
       selectedKey={editingKey}
       onRowClick={(row) => onEdit(row)}
       loading={loading}
