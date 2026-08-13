@@ -1,6 +1,7 @@
 package com.ovanth.service.platform.api;
 
 import com.ovanth.service.model.AiDraft;
+import com.ovanth.service.model.AiDraftStatus;
 import com.ovanth.service.platform.dto.AckResponse;
 import com.ovanth.service.platform.dto.TaskDetail;
 import com.ovanth.service.platform.dto.TaskSummary;
@@ -57,6 +58,27 @@ public class TaskConsoleController {
         return ResponseEntity.ok(AckResponse.of("confirmed").withTaskId(taskId).withConfirmed(confirmed));
     }
 
+    /**
+     * 按状态批量确认（DONE → CONFIRMED / DONE → REJECTED 等）。
+     * 仅作用于当前租户；返回更新的行数。状态枚举非法时返回 400。
+     */
+    @PostMapping("/tasks/confirm-batch-by-status")
+    public ResponseEntity<BatchConfirmResult> confirmBatchByStatus(@RequestBody BatchConfirmRequest body) {
+        if (body == null || !StringUtils.hasText(body.currentStatus()) || !StringUtils.hasText(body.newStatus())) {
+            return ResponseEntity.badRequest().build();
+        }
+        AiDraftStatus current;
+        AiDraftStatus next;
+        try {
+            current = AiDraftStatus.valueOf(body.currentStatus().trim().toUpperCase());
+            next = AiDraftStatus.valueOf(body.newStatus().trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        int updated = repository.confirmByStatus(current, next);
+        return ResponseEntity.ok(new BatchConfirmResult(current.name(), next.name(), updated));
+    }
+
     @GetMapping("/sessions/{sessionId}/tasks")
     public ResponseEntity<List<TaskSummary>> listSessionTasks(@PathVariable String sessionId,
                                                               @RequestParam(defaultValue = "50") int limit) {
@@ -95,5 +117,11 @@ public class TaskConsoleController {
     }
 
     public record ConfirmBody(boolean confirmed) {
+    }
+
+    public record BatchConfirmRequest(String currentStatus, String newStatus) {
+    }
+
+    public record BatchConfirmResult(String currentStatus, String newStatus, int updated) {
     }
 }

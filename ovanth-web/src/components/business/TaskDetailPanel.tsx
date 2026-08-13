@@ -10,12 +10,15 @@ import { optionLabel, pretty } from '@/lib/format';
 export type TaskDetailPanelProps = {
   detail: TaskDetail | null;
   emptyText?: string;
+  /** 输入内容 / 补充信息代码块的最大高度（px），放大查看时可调大 */
+  maxHeight?: number;
 };
 
 /** 任务详情展示：基础信息 + 输入内容 + 补充信息。 */
 export function TaskDetailPanel({
   detail,
   emptyText = '选择一条记录查看',
+  maxHeight = 260,
 }: TaskDetailPanelProps) {
   if (!detail) {
     return <EmptyState icon={<InboxIcon size={20} />} title={emptyText} compact />;
@@ -51,12 +54,12 @@ export function TaskDetailPanel({
 
       <section>
         <h4 className="mb-2 text-sm font-medium text-ink-700">输入内容</h4>
-        <CodeBlock content={pretty(detail.payload)} maxHeight={260} />
+        <CodeBlock content={pretty(detail.payload)} maxHeight={maxHeight} />
       </section>
 
       <section>
         <h4 className="mb-2 text-sm font-medium text-ink-700">补充信息</h4>
-        <CodeBlock content={pretty(detail.context)} maxHeight={260} />
+        <CodeBlock content={pretty(detail.context)} maxHeight={maxHeight} />
       </section>
     </div>
   );

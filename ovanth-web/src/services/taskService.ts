@@ -48,6 +48,26 @@ export async function confirmTask(
 }
 
 /**
+ * 按状态批量确认（DONE → CONFIRMED 等），仅作用于当前租户，返回更新的行数。
+ */
+export async function confirmBatchByStatus(
+  ctx: RequestCtx,
+  currentStatus: string,
+  newStatus: string,
+): Promise<{ currentStatus: string; newStatus: string; updated: number }> {
+  return apiFetch<{ currentStatus: string; newStatus: string; updated: number }>(
+    ctx.apiBase,
+    `/console/tasks/confirm-batch-by-status`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ currentStatus, newStatus }),
+      token: ctx.token,
+      tenantId: ctx.tenantId,
+    },
+  );
+}
+
+/**
  * 会话任务列表。
  * 原实现：GET `/console/sessions/${sessionId}/tasks?limit=50`，带 token + tenantId 头
  */

@@ -81,6 +81,15 @@ public class AiDraftRepository {
                 status.name(), confirmed, TenantContext.current().tenantId(), taskId);
     }
 
+    /**
+     * 按状态批量变更（设计：人工批量确认 / 驳回）。
+     * 仅作用于当前租户；返回更新的行数。
+     */
+    public int confirmByStatus(AiDraftStatus currentStatus, AiDraftStatus newStatus) {
+        return jdbc.update("UPDATE " + TABLE + " SET status = ?, confirmed_at = CASE WHEN ? = 'CONFIRMED' THEN CURRENT_TIMESTAMP ELSE confirmed_at END, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND status = ?",
+                newStatus.name(), newStatus.name(), TenantContext.current().tenantId(), currentStatus.name());
+    }
+
     private RowMapper<AiDraft> rowMapper() {
         return (rs, rowNum) -> mapRow(rs);
     }

@@ -1,21 +1,21 @@
 import { StatCard } from '@/components/ui/StatCard';
-import { ActivityIcon, AlertIcon, CheckCircleIcon, ListChecksIcon } from '@/components/ui/icons';
+import { ActivityIcon, CheckCircleIcon, CloseIcon, ListChecksIcon } from '@/components/ui/icons';
 import type { TaskItem } from '@/api';
 
 export type TaskSummary = {
   total: number;
   running: number;
-  done: number;
-  failed: number;
+  confirmed: number;
+  rejected: number;
 };
 
-/** 统计口径与原实现完全一致。 */
+/** 统计口径与后端 AiDraftStatus 真实枚举对齐（PENDING/RUNNING/DONE/FAILED/CONFIRMED/REJECTED）。 */
 export function buildTaskSummary(tasks: TaskItem[]): TaskSummary {
   return {
     total: tasks.length,
-    running: tasks.filter((item) => item.status === 'RUNNING').length,
-    done: tasks.filter((item) => item.status === 'DONE' || item.status === 'CONFIRMED').length,
-    failed: tasks.filter((item) => item.status === 'FAILED' || item.status === 'REJECTED').length,
+    running: tasks.filter((item) => item.status === 'RUNNING' || item.status === 'PENDING').length,
+    confirmed: tasks.filter((item) => item.status === 'CONFIRMED').length,
+    rejected: tasks.filter((item) => item.status === 'REJECTED').length,
   };
 }
 
@@ -45,20 +45,20 @@ export function TaskSummaryCards({ summary, onSelectStatus }: TaskSummaryCardsPr
         onClick={onSelectStatus ? () => onSelectStatus('RUNNING') : undefined}
       />
       <StatCard
-        label="已完成"
-        value={summary.done}
-        hint="已经结束的记录"
+        label="已通过"
+        value={summary.confirmed}
+        hint="人工确认通过"
         tone="success"
         icon={<CheckCircleIcon size={16} />}
-        onClick={onSelectStatus ? () => onSelectStatus('DONE') : undefined}
+        onClick={onSelectStatus ? () => onSelectStatus('CONFIRMED') : undefined}
       />
       <StatCard
-        label="异常"
-        value={summary.failed}
-        hint="需要关注的记录"
+        label="已驳回"
+        value={summary.rejected}
+        hint="需要重新提交"
         tone="danger"
-        icon={<AlertIcon size={16} />}
-        onClick={onSelectStatus ? () => onSelectStatus('FAILED') : undefined}
+        icon={<CloseIcon size={16} />}
+        onClick={onSelectStatus ? () => onSelectStatus('REJECTED') : undefined}
       />
     </div>
   );

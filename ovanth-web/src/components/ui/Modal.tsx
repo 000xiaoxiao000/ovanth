@@ -84,9 +84,15 @@ export function Modal({
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+    <div
+      // 用 inline style 强制把外层 z-index 拉到 9999，覆盖 Sidebar(z-drawer=40)
+      // 和宿主页面任何 modal/抽屉；Tailwind JIT 在 dev 偶发漏生成 z-modal，
+      // 这里硬写最稳。Modal 关闭后随 createPortal 一起从 body 移除。
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto p-4 sm:items-center"
+    >
       <div
-        className="fixed inset-0 animate-fade-in bg-ink-900/30 backdrop-blur-[1px]"
+        className="fixed inset-0 animate-fade-in bg-ink-900/55 backdrop-blur-[2px]"
         onClick={closeOnOverlay ? onClose : undefined}
       />
       <div

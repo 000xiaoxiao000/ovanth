@@ -46,12 +46,17 @@ export const INTENT_OPTIONS: Option[] = [
   { value: 'echo', label: '测试返回' },
 ];
 
+/**
+ * 任务状态选项：与 ovanth 后端 AiDraftStatus 真实枚举对齐
+ * （PENDING / RUNNING / DONE / FAILED / CONFIRMED / REJECTED）。
+ * 历史曾误改为 PROCESSING，ovanth 真实值是 RUNNING，已修正。
+ */
 export const TASK_STATUS_OPTIONS: Option[] = [
   { value: '', label: '全部状态' },
   { value: 'PENDING', label: '等待中' },
-  { value: 'RUNNING', label: '处理中' },
+  { value: 'RUNNING', label: '执行中' },
   { value: 'DONE', label: '已完成' },
-  { value: 'FAILED', label: '异常' },
+  { value: 'FAILED', label: '已失败' },
   { value: 'CONFIRMED', label: '已通过' },
   { value: 'REJECTED', label: '已驳回' },
 ];

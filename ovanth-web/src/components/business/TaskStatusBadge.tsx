@@ -11,8 +11,8 @@ const STATUS_TONE: Record<string, Tone> = {
   PENDING: 'neutral',
   RUNNING: 'info',
   DONE: 'success',
-  CONFIRMED: 'success',
   FAILED: 'danger',
+  CONFIRMED: 'success',
   REJECTED: 'danger',
 };
 
