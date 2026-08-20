@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ConfigResponse } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,13 +18,13 @@ import {
 import { ConfigOverview } from '@/components/business/ConfigOverview';
 import { useConsole } from '@/context/ConsoleContext';
 import { usePageRefresh } from '@/context/PageRefreshContext';
+import { usePlatformData } from '@/context/PlatformDataContext';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useToast } from '@/context/ToastContext';
 import {
   CONNECTOR_SCHEMAS,
   defaultConnectorId,
   defaultDisplayName,
-  getConfig,
   upsertConnector,
   type ConnectorFieldDef,
   type ConnectorFormValue,
@@ -62,25 +61,24 @@ export function ConfigPage() {
   const { register } = usePageRefresh();
   const { loading, run } = useAsyncAction();
   const { notify } = useToast();
-  const [config, setConfig] = useState<ConfigResponse | null>(null);
+  const { config, providers, refreshConfig } = usePlatformData();
 
   const [open, setOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState<ConnectorFormValue>(emptyForm('JIRA'));
+  // Git 凭证模式：token（PAT）/ basic（用户名+密码）。仅前端 UI 概念，后端按 secret 实际字段推理。
+  const [gitAuthMode, setGitAuthMode] = useState<'token' | 'basic'>('token');
 
-  const refreshConfig = useCallback(async () => {
-    const data = await run(() => getConfig(ctx));
-    if (data) {
-      setConfig(data);
-    }
-  }, [ctx, run]);
+  const handleRefreshConfig = useCallback(async () => {
+    await run(() => refreshConfig());
+  }, [refreshConfig, run]);
 
   useEffect(() => {
-    void refreshConfig();
-  }, [refreshConfig]);
+    void handleRefreshConfig();
+  }, [handleRefreshConfig]);
 
-  useEffect(() => register(() => refreshConfig()), [register, refreshConfig]);
+  useEffect(() => register(() => handleRefreshConfig()), [register, handleRefreshConfig]);
 
   const schema = useMemo(
     () => CONNECTOR_SCHEMAS.find((s) => s.value === form.type) ?? CONNECTOR_SCHEMAS[0],
@@ -93,6 +91,7 @@ export function ConfigPage() {
   const openCreateFor = (type: ConnectorFormValue['type']) => {
     setForm(emptyForm(type));
     setShowAdvanced(false);
+    setGitAuthMode('token');
     setOpen(true);
   };
 
@@ -177,8 +176,15 @@ export function ConfigPage() {
   // 切分字段为「常用（外露）」/「高级」
   const primaryConfig = schema.config.filter((f) => !f.advanced);
   const advancedConfig = schema.config.filter((f) => f.advanced);
-  const primarySecret = schema.secret.filter((f) => !f.advanced);
-  const advancedSecret = schema.secret.filter((f) => f.advanced);
+  // Git 凭证按当前模式过滤：token 模式只显示 token，basic 模式只显示 username/password
+  const effectiveSecret = useMemo(() => {
+    if (form.type !== 'GIT') return schema.secret;
+    return schema.secret.filter((f) =>
+      gitAuthMode === 'token' ? !f.basicOnly : !!f.basicOnly,
+    );
+  }, [schema.secret, form.type, gitAuthMode]);
+  const primarySecret = effectiveSecret.filter((f) => !f.advanced);
+  const advancedSecret = effectiveSecret.filter((f) => f.advanced);
 
   // 表单必填项是否都已填，用于「保存」按钮的 disabled 态
   const requiredFieldsFilled = useMemo(() => {
@@ -201,13 +207,13 @@ export function ConfigPage() {
             size="sm"
             icon={<RefreshIcon size={14} />}
             loading={loading}
-            onClick={() => void refreshConfig()}
+            onClick={() => void handleRefreshConfig()}
           >
             刷新
           </Button>
         }
       >
-        <ConfigOverview config={config} />
+        <ConfigOverview config={config} hasProvider={providers.length > 0} />
       </Card>
 
       <Card
@@ -219,7 +225,7 @@ export function ConfigPage() {
             size="sm"
             icon={<RefreshIcon size={14} />}
             loading={loading}
-            onClick={() => void refreshConfig()}
+            onClick={() => void handleRefreshConfig()}
           >
             刷新
           </Button>
@@ -363,6 +369,23 @@ export function ConfigPage() {
         }
       >
         <div className="flex flex-col gap-3">
+          {/* Git 认证方式切换：token（PAT）/ 用户名+密码（Basic Auth） */}
+          {form.type === 'GIT' && (
+            <Field label="认证方式" hint="GitHub 推荐用访问令牌；GitLab 支持用户名+密码">
+              <Select
+                value={gitAuthMode}
+                onChange={(e) => {
+                  const mode = e.target.value as 'token' | 'basic';
+                  setGitAuthMode(mode);
+                  patch({ secret: {} }); // 切模式时清空凭证，避免两种混填
+                }}
+              >
+                <option value="token">访问令牌（PAT）</option>
+                <option value="basic">用户名 + 密码</option>
+              </Select>
+            </Field>
+          )}
+
           {/* 配置信息：仅必填字段 */}
           {primaryConfig.length > 0 && (
             <div className="grid grid-cols-1 gap-3">
@@ -377,38 +400,53 @@ export function ConfigPage() {
             </div>
           )}
 
-          {/* 高级设置折叠 */}
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((v) => !v)}
-            className="flex items-center justify-between rounded-md border border-line bg-subtle px-3 py-1.5 text-left text-xs text-ink-600 hover:bg-line-soft"
-          >
-            <span>高级设置（默认已自动填好，不用动）</span>
-            <span className="text-ink-500">{showAdvanced ? '收起' : '展开'}</span>
-          </button>
-          {showAdvanced && (
-            <div className="flex flex-col gap-3 rounded-md border border-line bg-canvas p-3">
-              <Field label="连接器 ID" hint="租户内唯一逻辑名。系统已按 type+日期生成，通常不用改">
-                <Input
-                  value={form.connectorId}
-                  onChange={(e) => patch({ connectorId: e.target.value })}
-                />
-              </Field>
-              <Field label="显示名" hint="列表里展示的名称">
-                <Input
-                  value={form.displayName}
-                  onChange={(e) => patch({ displayName: e.target.value })}
-                />
-              </Field>
-              {advancedConfig.map((f) => renderField(f, 'config'))}
-              {advancedSecret.map((f) => renderField(f, 'secret'))}
-              <Field label="描述" hint="可选，便于团队识别用途">
-                <Input
-                  value={form.description}
-                  onChange={(e) => patch({ description: e.target.value })}
-                  placeholder="如 主线需求数据源"
-                />
-              </Field>
+          {/* 高级设置折叠：视觉降级为小字链接，避免跟必填区抢眼。 */}
+          {(advancedConfig.length > 0 ||
+            advancedSecret.length > 0) && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="flex items-center gap-1 text-xs text-ink-500 hover:text-ink-700"
+              >
+                <span
+                  className={cn(
+                    'inline-block transition-transform',
+                    showAdvanced ? 'rotate-90' : '',
+                  )}
+                >
+                  ▸
+                </span>
+                <span>高级选项</span>
+                <span className="text-ink-400">
+                  （自建平台 / 备注用，按需展开）
+                </span>
+              </button>
+              {showAdvanced && (
+                <div className="mt-3 flex flex-col gap-3 rounded-md border border-line bg-canvas p-3">
+                  <Field label="连接器 ID" hint="租户内唯一逻辑名。系统已按 type+日期生成，通常不用改">
+                    <Input
+                      value={form.connectorId}
+                      onChange={(e) => patch({ connectorId: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="显示名" hint="列表里展示的名称">
+                    <Input
+                      value={form.displayName}
+                      onChange={(e) => patch({ displayName: e.target.value })}
+                    />
+                  </Field>
+                  {advancedConfig.map((f) => renderField(f, 'config'))}
+                  {advancedSecret.map((f) => renderField(f, 'secret'))}
+                  <Field label="描述" hint="可选，便于团队识别用途">
+                    <Input
+                      value={form.description}
+                      onChange={(e) => patch({ description: e.target.value })}
+                      placeholder="如 主线需求数据源"
+                    />
+                  </Field>
+                </div>
+              )}
             </div>
           )}
         </div>

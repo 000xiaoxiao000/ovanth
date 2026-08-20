@@ -54,6 +54,21 @@ public class ApplicationConsoleController {
         }).toList();
     }
 
+    /**
+     * 发现尚未注册的业务线：从 ai_draft 已出现的 application_id 中排除 registry 已有记录。
+     * 用于新增业务线时自动带出可选标识，避免手工录入。
+     */
+    @GetMapping("/discover")
+    public List<DiscoverCandidate> discover() {
+        String tenant = TenantContext.currentTenant();
+        List<String> registered = registry.list(tenant).stream()
+                .map(ApplicationRegistry::getApplicationId)
+                .toList();
+        return usage.discoverUnregistered(tenant, registered).stream()
+                .map(u -> new DiscoverCandidate(u.applicationId(), u.total(), u.lastActive()))
+                .toList();
+    }
+
     @PostMapping
     public AckResponse save(@RequestBody ApplicationUpsertRequest req) {
         String tenant = TenantContext.currentTenant();
@@ -95,5 +110,8 @@ public class ApplicationConsoleController {
 
     public record ApplicationUpsertRequest(String applicationId, String name, String description,
                                            String owner, String status) {
+    }
+
+    public record DiscoverCandidate(String applicationId, long total, OffsetDateTime lastActive) {
     }
 }

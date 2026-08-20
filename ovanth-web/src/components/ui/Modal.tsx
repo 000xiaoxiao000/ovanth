@@ -102,12 +102,14 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          'relative w-full animate-slide-up rounded-xl border border-line bg-surface shadow-modal',
+          // panel 自身限定最大高度；内容超出时只让 body 内部滚动，footer 永远可见。
+          // max-h 公式：外层 p-4 占 16px 上下 + 留 16px 安全边距。
+          'relative flex w-full max-h-[calc(100vh-32px)] flex-col animate-slide-up rounded-xl border border-line bg-surface shadow-modal',
           SIZE_CLASS[size],
         )}
       >
         {(title || description) && (
-          <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0 flex-1">
               {title ? <h2 className="truncate text-lg font-semibold text-ink-900">{title}</h2> : null}
               {description ? (
@@ -118,10 +120,11 @@ export function Modal({
           </header>
         )}
 
-        <div className="min-w-0 overflow-auto px-5 py-4 break-words">{children}</div>
+        {/* flex-1 + overflow-y-auto：内容长时仅 body 滚动，header/footer 锚定。 */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 break-words">{children}</div>
 
         {footer ? (
-          <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">
+          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3.5">
             {footer}
           </footer>
         ) : null}

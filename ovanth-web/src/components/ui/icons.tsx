@@ -310,4 +310,5 @@ export const NAV_ICONS = {
   folder: FolderIcon,
   cpu: CpuIcon,
   settings: SettingsIcon,
+  layers: LayersIcon,
 };

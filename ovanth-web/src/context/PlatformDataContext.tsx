@@ -24,8 +24,8 @@ export type PlatformDataContextValue = {
   refreshProviders: () => Promise<void>;
   /** 重新加载平台配置 */
   refreshConfig: () => Promise<void>;
-  /** 保存模型设置并同步刷新列表与平台配置，返回刷新后的模型列表 */
-  saveProvider: (form: ProviderFormValue) => Promise<ProviderItem[]>;
+  /** 保存模型设置并同步刷新列表与平台配置，返回保存成功的单条模型设定（含明文 apiKey） */
+  saveProvider: (form: ProviderFormValue) => Promise<ProviderItem>;
 };
 
 const PlatformDataContext = createContext<PlatformDataContextValue | null>(null);
@@ -58,15 +58,20 @@ export function PlatformDataProvider({
 
   const saveProvider = useCallback(
     async (form: ProviderFormValue) => {
-      await saveProviderApi(ctx, form);
+      // 保存成功，后端回显明文 apiKey，用于表单立即回填
+      const saved = await saveProviderApi(ctx, form);
       // 保存后同时刷新两侧数据，保证平台信息与模型设置一致
       const [nextProviders, nextConfig] = await Promise.all([
         listProviders(ctx),
         getConfig(ctx),
       ]);
-      setProviders(nextProviders);
+      // 把明文 apiKey 合并进刷新后的列表，替换列表中不返回明文的那一项
+      const merged = nextProviders.map((p) =>
+        p.name === saved.name ? { ...p, apiKey: saved.apiKey } : p,
+      );
+      setProviders(merged);
       setConfig(nextConfig);
-      return nextProviders;
+      return saved;
     },
     [ctx],
   );
@@ -99,7 +104,8 @@ export function usePlatformData(): PlatformDataContextValue {
 
 /**
  * 辅助函数：把 ProviderItem 转成表单可编辑的值。
- * 注意 apiKey 永远清空，因为接口不返回真实密钥，只能由用户重新输入或留空保持原值。
+ * apiKey 在列表接口中不会返回（安全考虑），此时回退为空并进入"已设置"掩码态；
+ * 但保存成功后的回显项会携带明文 apiKey，这里需要保留它，否则保存后访问密钥又变空。
  */
 export function providerToFormValue(item: ProviderItem): ProviderFormValue {
   return {
@@ -107,7 +113,7 @@ export function providerToFormValue(item: ProviderItem): ProviderFormValue {
     providerType: item.providerType,
     baseUrl: item.baseUrl,
     model: item.model,
-    apiKey: '',
+    apiKey: item.apiKey ?? '',
     maxTokens: item.maxTokens,
     temperature: item.temperature,
     timeoutSeconds: item.timeoutSeconds,

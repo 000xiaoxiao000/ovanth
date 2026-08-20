@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/layout/AppLayout';
+import { ApplicationsPage } from '@/pages/ApplicationsPage';
 import { ConfigPage } from '@/pages/ConfigPage';
 import { FilesPage } from '@/pages/FilesPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
       { path: 'skills', element: <SkillsPage /> },
       { path: 'files', element: <FilesPage /> },
       { path: 'providers', element: <ProvidersPage /> },
+      { path: 'applications', element: <ApplicationsPage /> },
       { path: 'config', element: <ConfigPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],

@@ -16,6 +16,8 @@ import type { ProviderFormValue } from '@/services/platformService';
 
 export type ProviderFormProps = {
   value: ProviderFormValue;
+  /** 切换模型或保存完成后，重置密钥的显隐状态。 */
+  secretResetKey?: string | number;
   onChange: (patch: Partial<ProviderFormValue>) => void;
   /** 选择模型预设，会同时回填名称 / 地址 / 模型 */
   onApplyPreset: (model: string) => void;
@@ -31,10 +33,12 @@ function SecretApiKeyInput({
   value,
   onChange,
   configured,
+  resetKey,
 }: {
   value: string;
   onChange: (next: string) => void;
   configured: boolean;
+  resetKey?: string | number;
 }) {
   const [show, setShow] = useState(false);
   const [isMasked, setIsMasked] = useState(configured && !value);
@@ -42,7 +46,8 @@ function SecretApiKeyInput({
 
   useEffect(() => {
     setIsMasked(configured && !value);
-  }, [configured, value]);
+    setShow(false);
+  }, [configured, value, resetKey]);
 
   /**
    * 已保存密钥但没有真实值时：
@@ -106,6 +111,7 @@ function SecretApiKeyInput({
 /** 模型设置表单，字段与原实现一一对应。 */
 export function ProviderForm({
   value,
+  secretResetKey,
   onChange,
   onApplyPreset,
   onSubmit,
@@ -164,9 +170,11 @@ export function ProviderForm({
         }
       >
         <SecretApiKeyInput
+          key={secretResetKey}
           value={value.apiKey}
           onChange={(next) => onChange({ apiKey: next })}
           configured={value.apiKeyConfigured ?? false}
+          resetKey={secretResetKey}
         />
       </Field>
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
-export type ListTabKey = 'tasks' | 'skills' | 'files' | 'providers' | 'session';
+export type ListTabKey = 'tasks' | 'skills' | 'files' | 'providers' | 'session' | 'applications';
 
 export type ListViewState = {
   search: string;
@@ -21,6 +21,7 @@ export function createListViewState(): Record<ListTabKey, ListViewState> {
     files: { ...DEFAULT_LIST_VIEW },
     providers: { ...DEFAULT_LIST_VIEW },
     session: { ...DEFAULT_LIST_VIEW },
+    applications: { ...DEFAULT_LIST_VIEW },
   };
 }
 

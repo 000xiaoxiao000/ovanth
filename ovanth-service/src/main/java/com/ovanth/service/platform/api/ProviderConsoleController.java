@@ -1,7 +1,6 @@
 package com.ovanth.service.platform.api;
 
 import com.ovanth.service.model.ModelProvider;
-import com.ovanth.service.platform.dto.AckResponse;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.service.ModelProviderService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,8 +30,7 @@ public class ProviderConsoleController {
     }
 
     @PostMapping
-    public AckResponse save(@RequestBody ModelProviderService.ProviderCommand command) {
-        providerService.save(TenantContext.currentTenant(), command);
-        return AckResponse.of("saved").withTenantId(TenantContext.currentTenant());
+    public ModelProviderService.ModelProviderView save(@RequestBody ModelProviderService.ProviderCommand command) {
+        return providerService.saveAndReturn(TenantContext.currentTenant(), command);
     }
 }

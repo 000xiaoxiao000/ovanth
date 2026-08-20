@@ -87,6 +87,8 @@ export type ProviderItem = {
   providerType: string;
   baseUrl: string;
   model: string;
+  /** 仅在保存成功后由后端回显明文，列表接口不返回该字段。 */
+  apiKey?: string;
   apiKeyConfigured: boolean;
   enabled: boolean;
   defaultProvider: boolean;

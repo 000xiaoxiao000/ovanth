@@ -38,6 +38,7 @@ export function ProvidersPage() {
   const { providers, refreshProviders, saveProvider } = usePlatformData();
 
   const [form, setForm] = useState<ProviderFormValue>({ ...DEFAULT_PROVIDER_FORM });
+  const [secretResetKey, setSecretResetKey] = useState(0);
   const initializedRef = useRef<boolean>(false);
 
   /**
@@ -75,6 +76,7 @@ export function ProvidersPage() {
   /** 点击列表中的模型行，把该行数据回填到右侧表单进行编辑。 */
   const handleRowClick = useCallback((row: ProviderItem) => {
     setForm(providerToFormValue(row));
+    setSecretResetKey((prev) => prev + 1);
   }, []);
 
   /** 与原 applyModelPreset 行为一致：仅在命中预设时回填。 */
@@ -92,16 +94,11 @@ export function ProvidersPage() {
 
   const handleSubmit = useCallback(async () => {
     await run(async () => {
-      const nextProviders = await saveProvider(form);
+      // 保存成功后端回显明文 apiKey，直接用它回填表单，确保访问密钥正确显示
+      const saved = await saveProvider(form);
       notify('模型设置已保存', 'ok');
-      // 保存成功后优先保持当前编辑行，若已不存在则回退到 default provider
-      const current =
-        nextProviders.find((p) => p.name === form.name) ||
-        nextProviders.find((p) => p.defaultProvider) ||
-        nextProviders[0];
-      if (current) {
-        setForm(providerToFormValue(current));
-      }
+      setForm(providerToFormValue(saved));
+      setSecretResetKey((prev) => prev + 1);
     });
   }, [form, notify, run, saveProvider]);
 
@@ -164,6 +161,7 @@ export function ProvidersPage() {
       <Card title="新增或更新模型" className="xl:self-start">
         <ProviderForm
           value={form}
+          secretResetKey={secretResetKey}
           onChange={handleChange}
           onApplyPreset={handleApplyPreset}
           onSubmit={() => void handleSubmit()}

@@ -5,7 +5,8 @@ export type NavIconKey =
   | 'sparkles'
   | 'folder'
   | 'cpu'
-  | 'settings';
+  | 'settings'
+  | 'layers';
 
 export type NavItem = {
   key: string;
@@ -86,6 +87,13 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/config',
         desc: '查看当前生效配置与外部系统状态',
         icon: 'settings',
+      },
+      {
+        key: 'applications',
+        label: '业务线接入',
+        path: '/applications',
+        desc: '查看接入平台业务线及其模型使用情况',
+        icon: 'layers',
       },
     ],
   },

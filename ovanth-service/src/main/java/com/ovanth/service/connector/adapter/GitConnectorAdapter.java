@@ -79,7 +79,21 @@ public class GitConnectorAdapter implements ConnectorAdapter {
         if (secretJson == null) throw ConnectorException.credentialsMissing(cfg.getConnectorId());
         JsonNode secretNode = objectMapper.readTree(secretJson);
         String token = textOr(secretNode, "token", null);
-        if (token == null) throw ConnectorException.credentialsMissing(cfg.getConnectorId() + " (need token)");
+        String username = textOr(secretNode, "username", null);
+        String password = textOr(secretNode, "password", null);
+
+        // 凭证：优先 token（PAT）；否则走用户名+密码（Basic Auth，GitLab 自建常用）。
+        String authHeader;
+        if (token != null) {
+            authHeader = tokenHeader(provider, token);
+        } else if (username != null && password != null) {
+            String basic = Base64.getEncoder().encodeToString(
+                (username + ":" + password).getBytes(StandardCharsets.UTF_8));
+            authHeader = "Basic " + basic;
+        } else {
+            throw ConnectorException.credentialsMissing(
+                cfg.getConnectorId() + " (need token or username+password)");
+        }
 
         String branch = textOr(range, "branch", textOr(cfgNode, "defaultBranch", "main"));
         Integer maxBytes = range != null && range.hasNonNull("maxBytes") ? range.get("maxBytes").asInt(1024 * 1024) : 1024 * 1024;
@@ -94,7 +108,7 @@ public class GitConnectorAdapter implements ConnectorAdapter {
                     .queryParam("recursive", 1).build(true).toUri();
 
         HttpHeaders headers = new HttpHeaders();
-        headers.add(HttpHeaders.AUTHORIZATION, tokenHeader(provider, token));
+        headers.add(HttpHeaders.AUTHORIZATION, authHeader);
         headers.add(HttpHeaders.ACCEPT, "application/json");
 
         JsonNode treeBody;

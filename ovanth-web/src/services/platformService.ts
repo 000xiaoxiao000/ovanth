@@ -30,9 +30,12 @@ export async function listProviders(ctx: RequestCtx): Promise<ProviderItem[]> {
   });
 }
 
-/** 保存模型设置。带 token + tenantId 头。 */
-export async function saveProvider(ctx: RequestCtx, form: ProviderFormValue): Promise<void> {
-  await apiFetch<void>(ctx.apiBase, '/console/providers', {
+/**
+ * 保存模型设置。带 token + tenantId 头。
+ * 返回保存后的模型设定（含后端回显的明文 apiKey），供保存成功后立即回填表单。
+ */
+export async function saveProvider(ctx: RequestCtx, form: ProviderFormValue): Promise<ProviderItem> {
+  return apiFetch<ProviderItem>(ctx.apiBase, '/console/providers', {
     method: 'POST',
     token: ctx.token,
     body: JSON.stringify(form),
@@ -78,6 +81,8 @@ export type ConnectorFieldDef = {
   required?: boolean;
   /** true 表示折叠到"高级设置"里，默认 false（必填或常用字段展示在外）。 */
   advanced?: boolean;
+  /** 仅当 Git 切换为"用户名+密码"模式时展示（token 模式下隐藏）。 */
+  basicOnly?: boolean;
   /** 当 kind === 'select' 时表示下拉选项。 */
   kind?: 'text' | 'password' | 'select';
   options?: { value: string; label: string }[];
@@ -159,12 +164,14 @@ export const CONNECTOR_SCHEMAS: ConnectorTypeSchema[] = [
           { value: 'GITLAB', label: 'GitLab' },
         ],
       },
-      { key: 'apiBase', label: 'API 地址', placeholder: '默认走 public', advanced: true, hint: '自建 GitLab/GHE 时填，例如 https://gitlab.xxx.com/api/v4' },
+      { key: 'apiBase', label: 'API 地址', placeholder: '默认走 public', advanced: true, hint: '自建 GitLab/GHE 才需要，例如 https://gitlab.xxx.com/api/v4' },
       { key: 'repoUrl', label: '仓库', placeholder: 'owner/repo', required: true, hint: '仓库短名，如 anthropics/claude-code' },
-      { key: 'defaultBranch', label: '默认分支', placeholder: 'main', advanced: true, hint: '留空使用 main' },
+      // 注：defaultBranch 已删除。adapter 默认 main，业务线同步时按需传 range.branch 覆盖。
     ],
     secret: [
       { key: 'token', label: '访问令牌', secret: true, required: true, hint: 'GitHub PAT 或 GitLab token，scope: repo' },
+      { key: 'username', label: '用户名', required: true, basicOnly: true, hint: 'GitLab 账号（邮箱或用户名）' },
+      { key: 'password', label: '密码', secret: true, required: true, basicOnly: true, hint: 'GitLab 密码；若站点已禁用密码登录，请改用访问令牌' },
     ],
   },
   {
