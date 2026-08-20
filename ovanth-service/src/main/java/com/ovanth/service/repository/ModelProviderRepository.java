@@ -35,7 +35,8 @@ public class ModelProviderRepository {
                         rs.getLong("id"), rs.getString("tenant_id"), rs.getString("name"),
                         rs.getString("provider_type"), rs.getString("base_url"), rs.getString("model"),
                         rs.getString("api_key_ciphertext"), rs.getInt("max_tokens"),
-                        rs.getDouble("temperature"), rs.getInt("timeout_seconds")), tenantId);
+                        rs.getDouble("temperature"), rs.getInt("timeout_seconds"),
+                        rs.getBoolean("enabled"), rs.getBoolean("is_default")), tenantId);
         return providers.stream().findFirst();
     }
 
@@ -46,7 +47,8 @@ public class ModelProviderRepository {
                         rs.getLong("id"), rs.getString("tenant_id"), rs.getString("name"),
                         rs.getString("provider_type"), rs.getString("base_url"), rs.getString("model"),
                         rs.getString("api_key_ciphertext"), rs.getInt("max_tokens"),
-                        rs.getDouble("temperature"), rs.getInt("timeout_seconds")), tenantId, name);
+                        rs.getDouble("temperature"), rs.getInt("timeout_seconds"),
+                        rs.getBoolean("enabled"), rs.getBoolean("is_default")), tenantId, name);
         return providers.stream().findFirst();
     }
 
@@ -81,6 +83,7 @@ public class ModelProviderRepository {
 
     public record StoredProvider(Long id, String tenantId, String name, String providerType,
                                  String baseUrl, String model, String encryptedApiKey,
-                                 int maxTokens, double temperature, int timeoutSeconds) {
+                                 int maxTokens, double temperature, int timeoutSeconds,
+                                 boolean enabled, boolean defaultProvider) {
     }
 }

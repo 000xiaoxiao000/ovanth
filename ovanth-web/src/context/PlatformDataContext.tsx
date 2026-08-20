@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -45,6 +46,15 @@ export function PlatformDataProvider({
 }) {
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [config, setConfig] = useState<ConfigResponse | null>(null);
+  /**
+   * apiKey 明文缓存。
+   *
+   * 后端列表接口（GET /console/providers）出于安全不返回明文，仅返回 apiKeyConfigured 标记；
+   * 但用户在保存后再次进入 /providers 时仍期望能看到刚刚保存的真实密钥，而不是"已设置"掩码。
+   * 这里把后端在保存成功时回显的明文按模型 name 缓存到内存，渲染时合并进 providers，
+   * 仅 session 内有效，浏览器刷新后失效，符合"前端只在内存短暂保留"的最小暴露原则。
+   */
+  const apiKeyCacheRef = useRef<Map<string, string>>(new Map());
 
   const refreshProviders = useCallback(async () => {
     const data = await listProviders(ctx);
@@ -58,33 +68,47 @@ export function PlatformDataProvider({
 
   const saveProvider = useCallback(
     async (form: ProviderFormValue) => {
-      // 保存成功，后端回显明文 apiKey，用于表单立即回填
+      // 保存成功，后端回显明文 apiKey，缓存以便切换页面后再回来仍能看到
       const saved = await saveProviderApi(ctx, form);
+      if (saved.apiKey) {
+        apiKeyCacheRef.current.set(saved.name, saved.apiKey);
+      }
       // 保存后同时刷新两侧数据，保证平台信息与模型设置一致
       const [nextProviders, nextConfig] = await Promise.all([
         listProviders(ctx),
         getConfig(ctx),
       ]);
-      // 把明文 apiKey 合并进刷新后的列表，替换列表中不返回明文的那一项
-      const merged = nextProviders.map((p) =>
-        p.name === saved.name ? { ...p, apiKey: saved.apiKey } : p,
-      );
-      setProviders(merged);
+      setProviders(nextProviders);
       setConfig(nextConfig);
       return saved;
     },
     [ctx],
   );
 
+  /**
+   * 把 apiKeyCache 中的明文补齐到 providers 上：列表项如果本身没有 apiKey 字段，
+   * 则从缓存里取；缓存里也没有就保持原样（前端进入页面第一次加载时就会进入
+   * "已设置"掩码态）。
+   */
+  const mergedProviders = useMemo<ProviderItem[]>(
+    () =>
+      providers.map((p) => {
+        if (p.apiKey !== undefined) return p;
+        const cached = apiKeyCacheRef.current.get(p.name);
+        return cached !== undefined ? { ...p, apiKey: cached } : p;
+      }),
+    [providers],
+  );
+
   const value = useMemo<PlatformDataContextValue>(
     () => ({
-      providers,
+      providers: mergedProviders,
       config,
       refreshProviders,
       refreshConfig,
       saveProvider,
     }),
-    [providers, config, refreshProviders, refreshConfig, saveProvider],
+    [mergedProviders, config, refreshProviders, refreshConfig, saveProvider],
   );
 
   return (
