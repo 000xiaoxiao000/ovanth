@@ -18,7 +18,7 @@ export type TaskDetailPanelProps = {
 export function TaskDetailPanel({
   detail,
   emptyText = '选择一条记录查看',
-  maxHeight = 260,
+  maxHeight = 360,
 }: TaskDetailPanelProps) {
   if (!detail) {
     return <EmptyState icon={<InboxIcon size={20} />} title={emptyText} compact />;

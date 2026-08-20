@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 import { IconButton } from '@/components/ui/IconButton';
 import { CloseIcon } from '@/components/ui/icons';
 
-export type ModalSize = 'sm' | 'md' | 'lg';
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full';
 
 export type ModalProps = {
   open: boolean;
@@ -21,6 +21,8 @@ const SIZE_CLASS: Record<ModalSize, string> = {
   sm: 'max-w-[420px]',
   md: 'max-w-[560px]',
   lg: 'max-w-[760px]',
+  xl: 'max-w-[1024px]',
+  full: 'max-w-[min(1280px,calc(100vw-32px))]',
 };
 
 export function Modal({

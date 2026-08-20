@@ -163,6 +163,13 @@ export type ConfigResponse = {
     discoverable: boolean;
     tools: unknown;
   };
+  connectors: Array<{
+    connectorId: string;
+    type: string;
+    displayName: string;
+    enabled: boolean;
+    updatedAt: string;
+  }>;
 };
 
 export type SkillResolveResponse = {

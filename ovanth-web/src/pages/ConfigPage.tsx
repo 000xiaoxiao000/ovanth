@@ -2,14 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ConfigResponse } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { CodeBlock } from '@/components/ui/CodeBlock';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { cn } from '@/lib/cn';
 import { RefreshIcon } from '@/components/ui/icons';
 import { ConfigOverview } from '@/components/business/ConfigOverview';
 import { useConsole } from '@/context/ConsoleContext';
 import { usePageRefresh } from '@/context/PageRefreshContext';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
-import { pretty } from '@/lib/format';
 import { getConfig } from '@/services/platformService';
 
 /** 平台信息：查看当前生效配置与外部系统状态。 */
@@ -32,10 +31,6 @@ export function ConfigPage() {
 
   useEffect(() => register(() => refreshConfig()), [register, refreshConfig]);
 
-  const hasTools =
-    !!config?.toolGateway.tools &&
-    !(Array.isArray(config.toolGateway.tools) && config.toolGateway.tools.length === 0);
-
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <Card
@@ -57,14 +52,41 @@ export function ConfigPage() {
 
       <Card title="外部系统" className="xl:self-start">
         <p className="mb-3 text-base text-ink-700">
-          {config?.toolGateway.discoverable
-            ? '平台会自动读取可用的外部系统。'
-            : '暂未开启自动读取外部系统。'}
+          连接器由 ovanth 统一托管，业务线无需自存任何外部平台 token。配置后会在 oAT 业务线「从平台同步」区域可选可用。
         </p>
-        {hasTools ? (
-          <CodeBlock content={pretty(config?.toolGateway.tools)} maxHeight={360} />
+        {config?.connectors && config.connectors.length > 0 ? (
+          <ul className="flex flex-col gap-2">
+            {config.connectors.map((c) => (
+              <li
+                key={c.connectorId}
+                className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-sm font-medium text-ink-900">
+                    <span>{c.displayName || c.connectorId}</span>
+                    <span className="rounded bg-subtle px-2 py-0.5 text-xs text-ink-500">{c.type}</span>
+                  </div>
+                  <div className="truncate text-xs text-ink-500">ID：{c.connectorId}</div>
+                </div>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold',
+                    c.enabled
+                      ? 'bg-success/10 text-success'
+                      : 'bg-line-soft text-ink-500',
+                  )}
+                >
+                  {c.enabled ? '已启用' : '已停用'}
+                </span>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <EmptyState title="暂无外部系统信息" compact />
+          <EmptyState
+            title="尚未配置连接器"
+            description="请在 ovanth 控制台通过 POST /api/console/connectors 新建（需 tenantId + connectorId + type + configJson + secretJson）。"
+            compact
+          />
         )}
       </Card>
     </div>

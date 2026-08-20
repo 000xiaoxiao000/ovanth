@@ -1,9 +1,10 @@
 package com.ovanth.service.platform.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.ovanth.service.config.AiProperties;
 import com.ovanth.service.config.PlatformProperties;
 import com.ovanth.service.config.ToolGatewayProperties;
+import com.ovanth.service.service.ModelProviderService;
+import com.ovanth.service.connector.service.ConnectorConfigService;
 import com.ovanth.service.platform.dto.ConfigResponse;
 import com.ovanth.service.platform.dto.HealthResponse;
 import com.ovanth.service.tool.ToolGatewayClient;
@@ -19,43 +20,56 @@ import java.util.List;
 @RestController
 public class PlatformConsoleController {
 
-    private final AiProperties aiProperties;
     private final PlatformProperties platformProperties;
     private final ToolGatewayProperties toolGatewayProperties;
     private final ToolGatewayClient toolGatewayClient;
+    private final ConnectorConfigService connectorConfigService;
+    private final ModelProviderService modelProviderService;
 
-    public PlatformConsoleController(AiProperties aiProperties,
-                                     PlatformProperties platformProperties,
+    public PlatformConsoleController(PlatformProperties platformProperties,
                                      ToolGatewayProperties toolGatewayProperties,
-                                     ToolGatewayClient toolGatewayClient) {
-        this.aiProperties = aiProperties;
+                                     ToolGatewayClient toolGatewayClient,
+                                     ConnectorConfigService connectorConfigService,
+                                     ModelProviderService modelProviderService) {
         this.platformProperties = platformProperties;
         this.toolGatewayProperties = toolGatewayProperties;
         this.toolGatewayClient = toolGatewayClient;
+        this.connectorConfigService = connectorConfigService;
+        this.modelProviderService = modelProviderService;
     }
 
     @GetMapping("/api/console/config")
     public ConfigResponse config() {
+        ModelProviderService.ResolvedProvider resolvedProvider = modelProviderService.resolve();
         ConfigResponse.ModelConfig model = new ConfigResponse.ModelConfig(
-                aiProperties.getBaseUrl(),
-                aiProperties.getModel(),
-                aiProperties.getMaxTokens() == null ? 0 : aiProperties.getMaxTokens(),
-                aiProperties.getTemperature() == null ? 0 : aiProperties.getTemperature(),
-                aiProperties.getTimeoutSeconds() == null ? 0 : aiProperties.getTimeoutSeconds(),
-                StringUtils.hasText(aiProperties.getApiKey()));
+                resolvedProvider.baseUrl(),
+                resolvedProvider.model(),
+                resolvedProvider.maxTokens(),
+                resolvedProvider.temperature(),
+                resolvedProvider.timeoutSeconds(),
+                StringUtils.hasText(resolvedProvider.apiKey()));
         JsonNode toolList = toolGatewayClient.listTools();
         ConfigResponse.ToolGatewayConfig tools = new ConfigResponse.ToolGatewayConfig(
                 toolGatewayProperties.getBaseUrl(),
                 true,
                 toolList == null ? List.of() : List.of(toolList));
-        return new ConfigResponse(model, tools);
+        List<ConfigResponse.ConnectorInfo> connectors = connectorConfigService.listAll().stream()
+                .map(s -> new ConfigResponse.ConnectorInfo(
+                        s.connectorId(),
+                        s.connectorType(),
+                        s.displayName(),
+                        s.enabled(),
+                        s.updatedAt()))
+                .toList();
+        return new ConfigResponse(model, tools, connectors);
     }
 
     @GetMapping("/health")
     public HealthResponse health() {
+        ModelProviderService.ResolvedProvider resolvedProvider = modelProviderService.resolve();
         return new HealthResponse(
                 "UP",
-                StringUtils.hasText(aiProperties.getApiKey()),
+                StringUtils.hasText(resolvedProvider.apiKey()),
                 StringUtils.hasText(platformProperties.getConsoleToken()));
     }
 }

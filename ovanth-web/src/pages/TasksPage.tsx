@@ -221,7 +221,7 @@ export function TasksPage() {
     <div>
       <TaskSummaryCards summary={summary} onSelectStatus={(status) => setTaskStatus(status)} />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(560px,42%)]">
         <Card
           title="任务列表"
           extra={
@@ -307,9 +307,9 @@ export function TasksPage() {
         onClose={() => setDetailModalOpen(false)}
         title="记录详情"
         description={taskDetail?.taskId}
-        size="lg"
+        size="xl"
       >
-        <TaskDetailPanel detail={taskDetail} maxHeight={520} />
+        <TaskDetailPanel detail={taskDetail} maxHeight={560} />
       </Modal>
     </div>
   );
