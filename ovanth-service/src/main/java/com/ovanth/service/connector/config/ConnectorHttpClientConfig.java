@@ -17,8 +17,8 @@ public class ConnectorHttpClientConfig {
     @Bean(name = "connectorRestTemplate")
     public RestTemplate connectorRestTemplate(RestTemplateBuilder builder) {
         return builder
-                .setConnectTimeout(Duration.ofSeconds(10))
-                .setReadTimeout(Duration.ofSeconds(30))
+                .connectTimeout(Duration.ofSeconds(10))
+                .readTimeout(Duration.ofSeconds(30))
                 .build();
     }
 }

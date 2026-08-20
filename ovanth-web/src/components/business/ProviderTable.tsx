@@ -9,6 +9,10 @@ export type ProviderTableProps = {
   rows: ProviderItem[];
   loading?: boolean;
   empty?: string;
+  /** 点击某行模型，联动回填右侧表单进行编辑。 */
+  onRowClick?: (row: ProviderItem) => void;
+  /** 当前正在编辑的模型 id，用于高亮当前行。 */
+  selectedKey?: string;
 };
 
 /** 模型列表表格。 */
@@ -16,6 +20,8 @@ export function ProviderTable({
   rows,
   loading = false,
   empty = '当前空间尚未设置模型',
+  onRowClick,
+  selectedKey,
 }: ProviderTableProps) {
   const columns: Column<ProviderItem>[] = [
     {
@@ -71,6 +77,8 @@ export function ProviderTable({
       loading={loading}
       empty={empty}
       size="sm"
+      onRowClick={onRowClick}
+      selectedKey={selectedKey}
     />
   );
 }

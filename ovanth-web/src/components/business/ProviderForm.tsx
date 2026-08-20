@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
@@ -10,6 +11,7 @@ import {
   TEMPERATURE_OPTIONS,
   TIMEOUT_OPTIONS,
 } from '@/constants/options';
+import { EyeIcon, EyeOffIcon, KeyIcon } from '@/components/ui/icons';
 import type { ProviderFormValue } from '@/services/platformService';
 
 export type ProviderFormProps = {
@@ -20,6 +22,86 @@ export type ProviderFormProps = {
   onSubmit: () => void;
   submitting?: boolean;
 };
+
+/** 已保存密钥的占位显示，不会作为真实值提交。 */
+const MASKED_API_KEY = '••••••••';
+
+/** 带显隐切换的访问密钥输入框。 */
+function SecretApiKeyInput({
+  value,
+  onChange,
+  configured,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  configured: boolean;
+}) {
+  const [show, setShow] = useState(false);
+  const [isMasked, setIsMasked] = useState(configured && !value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setIsMasked(configured && !value);
+  }, [configured, value]);
+
+  /**
+   * 已保存密钥但没有真实值时：
+   * - 隐藏状态显示固定掩码圆点，避免看起来像未填。
+   * - 显示状态把值清空，让 placeholder 提示“已保存密钥”，避免把掩码当真实密钥。
+   */
+  const displayValue = isMasked ? (show ? '' : MASKED_API_KEY) : value;
+  const placeholder = configured ? '已保存密钥（留空保持原值）' : '访问密钥（留空保持原值）';
+
+  const handleFocus = () => {
+    if (isMasked && inputRef.current) {
+      inputRef.current.select();
+    }
+  };
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const raw = event.target.value;
+    if (isMasked) {
+      // 用户开始输入时，去掉占位符，剩下的作为新密钥
+      const cleaned = raw.replace(new RegExp(MASKED_API_KEY, 'g'), '').replace(/•/g, '').trim();
+      setIsMasked(false);
+      onChange(cleaned);
+      return;
+    }
+    onChange(raw);
+  };
+
+  const handleBlur = () => {
+    if (configured && !value) {
+      setIsMasked(true);
+    }
+  };
+
+  return (
+    <div className="relative w-full">
+      <Input
+        ref={inputRef}
+        type={show ? 'text' : 'password'}
+        value={displayValue}
+        onChange={handleChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        placeholder={placeholder}
+        prefixIcon={<KeyIcon size={16} />}
+        wrapperClassName="w-full"
+        className="pr-9"
+      />
+      <button
+        type="button"
+        onClick={() => setShow((prev) => !prev)}
+        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-400 transition hover:bg-subtle hover:text-ink-600 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+        aria-label={show ? '隐藏密钥' : '显示密钥'}
+        title={show ? '隐藏密钥' : '显示密钥'}
+      >
+        {show ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+      </button>
+    </div>
+  );
+}
 
 /** 模型设置表单，字段与原实现一一对应。 */
 export function ProviderForm({
@@ -64,12 +146,27 @@ export function ProviderForm({
         />
       </Field>
 
-      <Field label="访问密钥" hint="留空表示保持原值不变">
-        <Input
-          type="password"
+      <Field
+        label={
+          <span className="flex items-center gap-2">
+            <span>访问密钥</span>
+            {value.apiKeyConfigured && !value.apiKey ? (
+              <span className="inline-flex items-center rounded bg-success-soft px-1.5 py-0.5 text-xs text-success">
+                已设置
+              </span>
+            ) : null}
+          </span>
+        }
+        hint={
+          value.apiKeyConfigured
+            ? '当前已保存密钥，修改时输入新值即可替换；留空保持原值'
+            : '留空表示保持原值不变（新增模型时必须填写）'
+        }
+      >
+        <SecretApiKeyInput
           value={value.apiKey}
-          onChange={(event) => onChange({ apiKey: event.target.value })}
-          placeholder="访问密钥（留空保持原值）"
+          onChange={(next) => onChange({ apiKey: next })}
+          configured={value.apiKeyConfigured ?? false}
         />
       </Field>
 

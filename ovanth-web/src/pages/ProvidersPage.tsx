@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProviderItem } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -7,12 +7,15 @@ import { RefreshIcon } from '@/components/ui/icons';
 import { ProviderForm } from '@/components/business/ProviderForm';
 import { ProviderTable } from '@/components/business/ProviderTable';
 import { MODEL_PRESETS, PAGE_SIZE_OPTIONS } from '@/constants/options';
-import { useConsole } from '@/context/ConsoleContext';
 import { usePageRefresh } from '@/context/PageRefreshContext';
+import {
+  providerToFormValue,
+  usePlatformData,
+} from '@/context/PlatformDataContext';
 import { useToast } from '@/context/ToastContext';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useListView } from '@/hooks/useListView';
-import { listProviders, saveProvider, type ProviderFormValue } from '@/services/platformService';
+import type { ProviderFormValue } from '@/services/platformService';
 
 const DEFAULT_PROVIDER_FORM: ProviderFormValue = {
   name: 'default',
@@ -29,33 +32,49 @@ const DEFAULT_PROVIDER_FORM: ProviderFormValue = {
 
 /** 模型设置：列表 + 新增/更新表单。 */
 export function ProvidersPage() {
-  const { ctx } = useConsole();
   const { notify } = useToast();
   const { register } = usePageRefresh();
   const { loading, run } = useAsyncAction();
+  const { providers, refreshProviders, saveProvider } = usePlatformData();
 
-  const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [form, setForm] = useState<ProviderFormValue>({ ...DEFAULT_PROVIDER_FORM });
+  const initializedRef = useRef<boolean>(false);
 
-  const refreshProviders = useCallback(async () => {
-    await run(
-      async () => {
-        const data = await listProviders(ctx);
-        setProviders(data);
-      },
-      // 与原实现一致：失败时清空列表
-      { onError: () => setProviders([]) },
-    );
-  }, [ctx, run]);
+  /**
+   * 页面首次加载或切换回来后，用当前真实配置回填表单：
+   * - 优先取 defaultProvider
+   * - 其次取列表第一项
+   * - 都没有才回退到硬编码默认值
+   *
+   * 使用 initializedRef 避免用户在编辑过程中被自动刷新覆盖；
+   * 保存成功后会用最新的 default provider 重新同步表单。
+   */
+  useEffect(() => {
+    if (initializedRef.current || providers.length === 0) return;
+    const current = providers.find((p) => p.defaultProvider) || providers[0];
+    setForm(providerToFormValue(current));
+    initializedRef.current = true;
+  }, [providers]);
 
   useEffect(() => {
-    void refreshProviders();
-  }, [refreshProviders]);
+    void run(
+      async () => {
+        await refreshProviders();
+      },
+      // 与原实现一致：失败时由 useAsyncAction 统一 toast，列表由 context 内部处理
+      { onError: () => {} },
+    );
+  }, [refreshProviders, run]);
 
   useEffect(() => register(() => refreshProviders()), [register, refreshProviders]);
 
   const handleChange = useCallback((patch: Partial<ProviderFormValue>) => {
     setForm((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  /** 点击列表中的模型行，把该行数据回填到右侧表单进行编辑。 */
+  const handleRowClick = useCallback((row: ProviderItem) => {
+    setForm(providerToFormValue(row));
   }, []);
 
   /** 与原 applyModelPreset 行为一致：仅在命中预设时回填。 */
@@ -73,11 +92,24 @@ export function ProvidersPage() {
 
   const handleSubmit = useCallback(async () => {
     await run(async () => {
-      await saveProvider(ctx, form);
+      const nextProviders = await saveProvider(form);
       notify('模型设置已保存', 'ok');
-      await refreshProviders();
+      // 保存成功后优先保持当前编辑行，若已不存在则回退到 default provider
+      const current =
+        nextProviders.find((p) => p.name === form.name) ||
+        nextProviders.find((p) => p.defaultProvider) ||
+        nextProviders[0];
+      if (current) {
+        setForm(providerToFormValue(current));
+      }
     });
-  }, [ctx, form, notify, refreshProviders, run]);
+  }, [form, notify, run, saveProvider]);
+
+  /** 当前正在编辑的模型，用于列表高亮。 */
+  const selectedProvider = useMemo(
+    () => providers.find((p) => p.name === form.name),
+    [providers, form.name],
+  );
 
   const view = useListView<ProviderItem>('providers', providers, (item) => [
     item.id,
@@ -121,7 +153,12 @@ export function ProvidersPage() {
           onPageChange={(page) => view.setState({ page })}
         />
 
-        <ProviderTable rows={view.items} loading={loading && !providers.length} />
+        <ProviderTable
+          rows={view.items}
+          loading={loading && !providers.length}
+          onRowClick={handleRowClick}
+          selectedKey={selectedProvider ? String(selectedProvider.id) : undefined}
+        />
       </Card>
 
       <Card title="新增或更新模型" className="xl:self-start">

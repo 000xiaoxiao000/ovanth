@@ -151,6 +151,36 @@ export function EditIcon(props: IconProps) {
   );
 }
 
+export function KeyIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="9" cy="12" r="4" />
+      <path d="M13 12h6" />
+      <path d="M16 12v-2.5" />
+      <path d="M19 12v-2.5" />
+    </svg>
+  );
+}
+
+export function EyeIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-7-10-7a13.6 13.6 0 0 1 3.12-4.62" />
+      <path d="M9.88 9.88A4 4 0 0 0 12 17a4 4 0 0 0 3.12-7.12" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
+
 export function LayersIcon(props: IconProps) {
   return (
     <svg {...base(props)}>
