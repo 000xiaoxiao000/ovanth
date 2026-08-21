@@ -20,13 +20,13 @@
 ## 模块组成
 
 ```mermaid
-graph TD
-  Biz["业务应用<br/>(ourAccurateTest 等)"] -->|submit / execute / confirm| Client["ovanth-client<br/>薄 HTTP 客户端 SDK"]
-  Client -->|HTTP /api/ai/*| Svc["ovanth-service<br/>端口 8898"]
-  Web["ovanth-web<br/>React 控制台 5173"] -->|/api/console/*| Svc
-  Svc -->|LangChain4j| LLM["LLM 服务商<br/>DeepSeek / OpenAI"]
-  Svc -->|ToolGateway| Tools["业务工具 / 连接器<br/>Git·Jira·Tapd·Coverage"]
-  Svc --> PG[("PostgreSQL<br/>ovanth schema")]
+flowchart TD
+  Biz["业务应用<br>ourAccurateTest 等"] -->|submit / execute / confirm| Client["ovanth-client<br>薄 HTTP 客户端 SDK"]
+  Client -->|HTTP /api/ai/*| Svc["ovanth-service<br>端口 8898"]
+  Web["ovanth-web<br>React 控制台 5173"] -->|/api/console/*| Svc
+  Svc -->|LangChain4j| LLM["LLM 服务商<br>DeepSeek / OpenAI"]
+  Svc -->|ToolGateway| Tools["业务工具 / 连接器<br>Git / Jira / Tapd / Coverage"]
+  Svc --> PG[(PostgreSQL<br>ovanth schema)]
 ```
 
 | 模块 | 技术 | 产物 | 职责 |
