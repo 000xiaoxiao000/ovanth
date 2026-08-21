@@ -1,6 +1,8 @@
 # Ovanth
 
-一个不包含领域业务代码的通用 AI 基础平台。平台负责模型访问、Provider 配置、通用能力调用、运行记录、会话聚合、工具网关和业务技能；前端控制台单独工程维护，业务应用负责自己的 Prompt、输入数据、输出 Schema 和最终业务写回。
+> 一个**不包含领域业务代码**的通用 AI 基础平台。平台负责模型访问、Provider 配置、通用能力（Capability）调用、运行记录、会话聚合、工具网关、连接器与业务技能；前端控制台与业务应用分别独立维护，业务应用自己负责 Prompt、输入数据、输出 Schema 和最终业务写回。
+
+![Ovanth 系统架构](docs/images/ovanth-architecture.svg)
 
 ## 设计边界
 
@@ -13,14 +15,64 @@
   -> run record
 ```
 
-平台不定义订单、客户、审批、库存等领域对象，也不实现领域写回逻辑。`applicationId`、`intent`、`context` 都是调用方提供的通用标识和 JSON 数据。
+平台**不定义**订单、客户、审批、库存等领域对象，也**不实现**领域写回逻辑。`applicationId`、`intent`、`context` 都是调用方提供的通用标识和 JSON 数据。
+
+## 模块组成
+
+```mermaid
+graph TD
+  Biz["业务应用<br/>(ourAccurateTest 等)"] -->|submit / execute / confirm| Client["ovanth-client<br/>薄 HTTP 客户端 SDK"]
+  Client -->|HTTP /api/ai/*| Svc["ovanth-service<br/>端口 8898"]
+  Web["ovanth-web<br/>React 控制台 5173"] -->|/api/console/*| Svc
+  Svc -->|LangChain4j| LLM["LLM 服务商<br/>DeepSeek / OpenAI"]
+  Svc -->|ToolGateway| Tools["业务工具 / 连接器<br/>Git·Jira·Tapd·Coverage"]
+  Svc --> PG[("PostgreSQL<br/>ovanth schema")]
+```
+
+| 模块 | 技术 | 产物 | 职责 |
+| --- | --- | --- | --- |
+| `ovanth-service` | Spring Boot 3.4.4 · LangChain4j 1.12.2 · Flyway 10 | `jar` | AI 草稿编排核心服务（运行时、能力引擎、Provider 路由、连接器、工具网关、文件存储） |
+| `ovanth-client` | Spring Web · Jackson | `jar`（Maven 依赖） | 业务侧薄客户端 SDK，提交任务 / 轮询草稿 / 确认写回 / 调用连接器 |
+| `ovanth-web` | React 18 · Vite 5 · Tailwind · react-router | `dist`（静态站点） | 平台管理控制台（任务、技能、Provider、应用、文件、配置） |
+
+> 各模块独立 README：
+> - [ovanth-service 模块说明](ovanth-service/README.md)
+> - [ovanth-client 模块说明](ovanth-client/README.md)
+> - [ovanth-web 模块说明](ovanth-web/README.md)
+
+## 核心交互：一次 AI 任务的生命周期
+
+```mermaid
+sequenceDiagram
+  participant Biz as 业务应用
+  participant Client as ovanth-client
+  participant Svc as ovanth-service
+  participant Model as LLM 服务商
+  participant DB as PostgreSQL
+
+  Biz->>Client: submit(applicationId, intent, context)
+  Client->>Svc: POST /api/ai/tasks
+  Svc->>Svc: 解析 Capability / 选择 Executor
+  Svc->>Model: 调用 Provider（ModelRouter 分级）
+  Model-->>Svc: 生成草稿
+  Svc->>DB: 保存 RunRecord + Draft + Session
+  Svc-->>Client: {taskId}
+  Client-->>Biz: AiTaskSubmissionResponse
+
+  Biz->>Client: getDraft(taskId) 轮询
+  Client-->>Biz: 草稿内容（confirmed=false）
+
+  Note over Biz: human-in-the-loop 审核
+  Biz->>Client: confirm(taskId, true)
+  Client->>Svc: POST /api/ai/tasks/{id}/confirm
+  Svc-->>Biz: 业务侧按草稿写回
+```
 
 ## 通用能力
 
 | 能力 | 说明 |
 | --- | --- |
-| `chat` | 使用调用方提供的 system/user/input 调用当前作用域 Provider |
-| `model.generate` | `chat` 的兼容别名 |
+| `chat` / `model.generate` | 使用调用方提供的 system/user/input 调用当前作用域 Provider |
 | `tool.call` | 通过工具网关调用相对路径工具 |
 | `echo` | 连通性和集成测试能力 |
 | `skill` | 可复用业务能力包，支持版本、发布和按应用绑定 |
@@ -105,30 +157,16 @@ Content-Type: application/json
 - 前端控制台：`ovanth-web`，默认端口 `5173`
 - 设置 `OVANTH_CONSOLE_TOKEN` 后，控制台请求使用 `X-Console-Token` 校验；Provider 密钥永不返回前端
 - 未设置 `OVANTH_CONSOLE_TOKEN` 时，控制台接口不做口令校验
-- 前端通过 `VITE_API_BASE_URL` 连接后端，开发时也可以直接用 Vite 代理
+- 前端通过 Vite 代理连接后端（`/api`、`/actuator` → `8898`）
 
 技能相关接口：
 
-- `GET /api/ai/skills`
-- `GET /api/ai/skills/{skillKey}`
-- `GET /api/ai/skills/{skillKey}/versions`
+- `GET /api/ai/skills` / `GET /api/ai/skills/{skillKey}` / `GET /api/ai/skills/{skillKey}/versions`
 - `GET /api/ai/skills/resolve`
-- `GET /api/console/skills`
-- `POST /api/console/skills`
-- `GET /api/console/skills/{skillKey}/versions`
-- `POST /api/console/skills/{skillKey}/publish`
-- `GET /api/console/skill-bindings`
-- `POST /api/console/skill-bindings`
+- `GET/POST /api/console/skills` / `POST /api/console/skills/{skillKey}/publish`
+- `GET/POST /api/console/skill-bindings`
 
 客户端 SDK 支持 `submit(..., skillKey, skillVersion, context)`、`execute(..., skillKey, skillVersion, context)` 和技能查询接口。
-
-前端控制台：
-
-```bash
-cd ovanth-web
-npm install
-npm run dev
-```
 
 ## 构建与启动
 
@@ -147,4 +185,14 @@ java -jar ovanth-service/target/ovanth-service-0.1.0-SNAPSHOT.jar
 export OVANTH_CONSOLE_TOKEN='change-me'
 ```
 
-PostgreSQL 使用独立的 `ovanth` schema，Flyway 迁移位于 `ovanth-service/src/main/resources/db/migration/`。
+PostgreSQL 使用独立的 `ovanth` schema，Flyway 迁移位于 `ovanth-service/src/main/resources/db/migration/`（V1~V15，覆盖 ai_draft、ai_session、platform_configuration、ai_skill / 版本化、ai_file、capability_asset、connector_config、application_registry、token_usage、access_mode 与 savings 等主题）。
+
+前端控制台：
+
+```bash
+cd ovanth-web
+npm install
+npm run dev
+```
+
+构建产物：`ovanth-web/dist/`，预览 `npm run preview`。
