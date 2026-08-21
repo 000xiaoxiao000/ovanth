@@ -3,19 +3,27 @@ package com.ovanth.service.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ovanth.service.capability.domain.ResolvedCapability;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import com.ovanth.service.capability.exec.CapabilityExecutorRegistry;
 import com.ovanth.service.capability.exec.ExecutionPlan;
 import com.ovanth.service.capability.service.CapabilityResolveService;
+import com.ovanth.service.config.PlatformProperties;
+import com.ovanth.service.llm.ContextTrimmer;
 import com.ovanth.service.llm.ModelClient;
+import com.ovanth.service.llm.ModelRouter;
+import com.ovanth.service.llm.cache.ResponseCache;
 import com.ovanth.service.model.AiTaskRequest;
 import com.ovanth.service.platform.tenant.RequestScope;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.repository.AiDraftRepository;
+import com.ovanth.service.repository.TokenSavingsRepository;
 import com.ovanth.service.repository.TokenUsageRepository;
+import com.ovanth.service.service.AccessDecision;
 import com.ovanth.service.service.ApplicationAccessService;
+import com.ovanth.service.service.ModelProviderService;
+import com.ovanth.service.service.QuotaService;
 import com.ovanth.service.tool.ToolGatewayClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -26,13 +34,16 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 
 /**
- * Agent 任务执行器（设计 §7.2 / §10.1 接入点调整）。
- * 解析链路改用 {@link CapabilityResolveService}（四级优先级链，修复 P2）；
- * 执行分流改用 {@link CapabilityExecutorRegistry}（PROMPT/TOOL/FLOW，显式降级，修复 P1）；
- * 异步上下文传播改用 {@link TenantContext#propagate}（修复 P8）。
+ * Agent 任务执行器（设计 §7.2 / §10.1 / §11 / 四杠杆 / 沙箱）。
+ * 解析链路改用 {@link CapabilityResolveService}（四级优先级链）；执行分流改用 {@link CapabilityExecutorRegistry}。
  *
- * 接入控制：在 submit/execute 入口校验业务线 token（{@link ApplicationAccessService#check}），
- * 不通过则抛 SecurityException 由全局异常转为 403。
+ * 接入控制：submit/execute 入口调用 {@link ApplicationAccessService#check} 返回 {@link AccessDecision}，
+ * 在 chat 路径依次应用四杠杆并计量 ROI：
+ *   1) 上下文裁剪（ContextTrimmer）→ 省 prompt token
+ *   2) 模型分级路由（ModelRouter）→ 简单任务走廉价模型
+ *   3) 配额限流（QuotaService）→ 超每日配额拦截（429）
+ *   4) 结果/语义缓存（ResponseCache）→ 相同/相似 prompt 直接返回，零 token
+ * 每道杠杆的节省写入 {@link TokenSavingsRepository}（token_savings），供控制台量化 ROI。
  */
 @Service
 public class AgentRunner {
@@ -48,8 +59,15 @@ public class AgentRunner {
     private final CapabilityExecutorRegistry executorRegistry;
     private final ApplicationAccessService accessService;
     private final TokenUsageRepository tokenUsageRepository;
+    private final ModelRouter modelRouter;
+    private final ContextTrimmer contextTrimmer;
+    private final ResponseCache responseCache;
+    private final QuotaService quotaService;
+    private final TokenSavingsRepository savingsRepository;
+    private final PlatformProperties props;
     private final Map<String, AgentHandler> handlers = new LinkedHashMap<>();
     private final ThreadLocal<ResolvedCapability> currentCapability = new ThreadLocal<>();
+    private final ThreadLocal<AccessDecision> currentDecision = new ThreadLocal<>();
 
     public AgentRunner(AiDraftRepository repository,
                        ObjectMapper objectMapper,
@@ -59,7 +77,13 @@ public class AgentRunner {
                        CapabilityResolveService resolveService,
                        CapabilityExecutorRegistry executorRegistry,
                        ApplicationAccessService accessService,
-                       TokenUsageRepository tokenUsageRepository) {
+                       TokenUsageRepository tokenUsageRepository,
+                       ModelRouter modelRouter,
+                       ContextTrimmer contextTrimmer,
+                       ResponseCache responseCache,
+                       QuotaService quotaService,
+                       TokenSavingsRepository savingsRepository,
+                       PlatformProperties props) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.executor = executor;
@@ -69,6 +93,12 @@ public class AgentRunner {
         this.executorRegistry = executorRegistry;
         this.accessService = accessService;
         this.tokenUsageRepository = tokenUsageRepository;
+        this.modelRouter = modelRouter;
+        this.contextTrimmer = contextTrimmer;
+        this.responseCache = responseCache;
+        this.quotaService = quotaService;
+        this.savingsRepository = savingsRepository;
+        this.props = props;
         handlers.put("chat", this::chat);
         handlers.put("model.generate", this::chat);
         handlers.put("skill.run", this::chat);
@@ -80,7 +110,7 @@ public class AgentRunner {
     public String submit(AiTaskRequest request, String token) {
         validate(request);
         String tenant = TenantContext.currentTenant();
-        accessService.check(tenant, request.getApplicationId(), token);
+        AccessDecision decision = accessService.check(tenant, request.getApplicationId(), token);
         ResolvedCapability resolved = resolveSkill(request);
         if (resolved != null) {
             request.setSkillKey(resolved.skillKey());
@@ -89,38 +119,42 @@ public class AgentRunner {
         String taskId = UUID.randomUUID().toString().replace("-", "");
         RequestScope scope = TenantContext.current();
         repository.create(taskId, request, toJson(request.getContext()), scope);
-        executor.execute(TenantContext.propagate(() -> run(taskId, request, resolved)));
+        executor.execute(TenantContext.propagate(() -> run(taskId, request, resolved, decision)));
         return taskId;
     }
 
     public String execute(AiTaskRequest request, String token) throws Exception {
         validate(request);
         String tenant = TenantContext.currentTenant();
-        accessService.check(tenant, request.getApplicationId(), token);
+        AccessDecision decision = accessService.check(tenant, request.getApplicationId(), token);
         ResolvedCapability resolved = resolveSkill(request);
         currentCapability.set(resolved);
+        currentDecision.set(decision);
         try {
             return normalizeJson(handler(request).handle(request));
         } finally {
             currentCapability.remove();
+            currentDecision.remove();
         }
     }
 
-    private void run(String taskId, AiTaskRequest request, ResolvedCapability resolved) {
+    private void run(String taskId, AiTaskRequest request, ResolvedCapability resolved, AccessDecision decision) {
         currentCapability.set(resolved);
+        currentDecision.set(decision);
         repository.markRunning(taskId);
         try {
             repository.markDone(taskId, normalizeJson(handler(request).handle(request)));
         } catch (Exception e) {
+            log.error("AI task failed, taskId={} intent={} appId={}", taskId, request.getIntent(), request.getApplicationId(), e);
             repository.markFailed(taskId, e.getMessage());
         } finally {
             currentCapability.remove();
+            currentDecision.remove();
         }
     }
 
     private AgentHandler handler(AiTaskRequest request) {
         String intent = request.getIntent();
-        // chat/model.generate/skill.run 以及未知意图都走标准 chat 路径
         if (intent == null || "chat".equals(intent) || "model.generate".equals(intent)
                 || "skill.run".equals(intent) || !handlers.containsKey(intent)) {
             return this::chat;
@@ -131,31 +165,78 @@ public class AgentRunner {
     private String chat(AiTaskRequest request) {
         Map<String, Object> context = request.getContext();
         ResolvedCapability resolved = currentCapability.get();
+        AccessDecision decision = currentDecision.get();
         ExecutionPlan plan = null;
-        String system;
+        String system0;
         if (resolved != null) {
             plan = executorRegistry.forKind(resolved.kind()).plan(resolved, request);
-            system = plan.systemPrompt();
+            system0 = plan.systemPrompt();
         } else {
-            system = text(context.get("system"), "You are a helpful AI assistant.");
+            system0 = text(context.get("system"), "You are a helpful AI assistant.");
         }
-        String user = text(context.get("user"), text(context.get("input"), ""));
+        String user0 = text(context.get("user"), text(context.get("input"), ""));
         Object toolRequest = context.get("toolRequest");
         if (toolRequest != null) {
-            user = user + "\n\n工具返回：\n" + callTool(toolRequest);
+            user0 = user0 + "\n\n工具返回：\n" + callTool(toolRequest);
         }
-        ModelClient.GenerationResult result = modelClient.generateWithUsage(system, user);
-        String generated = result.text();
-        if (result.hasUsage()) {
-            try {
-                tokenUsageRepository.save(TenantContext.currentTenant(), request.getApplicationId(),
-                        result.model(),
+
+        String tenant = TenantContext.currentTenant();
+        String appId = request.getApplicationId();
+
+        // 杠杆 1：上下文裁剪
+        ContextTrimmer.TrimResult trimmed = contextTrimmer.trim(system0, user0);
+        String system = trimmed.system();
+        String user = trimmed.user();
+
+        // 杠杆 2：模型分级路由（沙箱强制廉价档位）
+        String forcedTier = decision != null && decision.sandbox()
+                ? props.getModelRouter().getSandboxTier()
+                : (decision != null ? decision.forcedTier() : null);
+        ModelRouter.RoutedModel routed = modelRouter.route(request, forcedTier);
+
+        // 杠杆 3：配额限流（调用前预估）
+        long estimatedTokens = estimateTokens(system.length() + user.length()) + 2000L;
+        quotaService.check(tenant, appId, estimatedTokens, decision != null && decision.sandbox());
+
+        // 杠杆 4：结果/语义缓存 + 真实模型调用
+        ResponseCache.CacheOutcome outcome = responseCache.getOrCompute(
+                tenant, appId, routed.provider().model(), system, user,
+                () -> modelClient.generateWithUsage(system, user, routed.provider()));
+
+        String generated;
+        if (outcome.hit()) {
+            generated = outcome.result().text();
+            long savedPrompt = outcome.savedPromptTokens();
+            long savedCompletion = outcome.savedCompletionTokens();
+            long cost = costCent(routed.provider().model(), savedPrompt, savedCompletion);
+            savingsRepository.save(tenant, appId, "CACHE_HIT", routed.provider().model(),
+                    savedPrompt, savedCompletion, cost);
+        } else {
+            ModelClient.GenerationResult result = outcome.result();
+            generated = result.text();
+            if (result.hasUsage()) {
+                tokenUsageRepository.save(tenant, appId, result.model(),
                         result.promptTokens() != null ? result.promptTokens() : 0L,
                         result.completionTokens() != null ? result.completionTokens() : 0L);
-            } catch (RuntimeException e) {
-                log.warn("token usage metering failed (non-blocking): {}", e.toString());
+                // 杠杆 2 续：路由到更廉价模型的实际节省
+                if (routed.cheaperThanDefault()) {
+                    long prompt = result.promptTokens() != null ? result.promptTokens() : 0L;
+                    long completion = result.completionTokens() != null ? result.completionTokens() : 0L;
+                    long deltaCost = routingSavedCost(result.model(), prompt, completion);
+                    if (deltaCost > 0) {
+                        savingsRepository.save(tenant, appId, "MODEL_ROUTING", result.model(), prompt, completion, deltaCost);
+                    }
+                }
             }
         }
+
+        // 杠杆 1 续：裁剪节省（无论缓存是否命中都记录）
+        if (trimmed.savedTokens() > 0) {
+            String refModel = referenceModel(routed);
+            long cost = costCent(refModel, trimmed.savedTokens(), 0);
+            savingsRepository.save(tenant, appId, "CONTEXT_TRIM", refModel, trimmed.savedTokens(), 0, cost);
+        }
+
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("text", generated);
         if (resolved != null) {
@@ -170,6 +251,13 @@ public class AgentRunner {
             body.put("capability", capabilityMeta);
         }
         return toJson(body);
+    }
+
+    private String referenceModel(ModelRouter.RoutedModel routed) {
+        PlatformProperties.ModelRouterConfig cfg = props.getModelRouter();
+        String def = cfg.getTiers().containsKey(cfg.getDefaultTier())
+                ? cfg.getTiers().get(cfg.getDefaultTier()).getModel() : null;
+        return def != null ? def : routed.provider().model();
     }
 
     private String callTool(Object toolRequest) {
@@ -238,6 +326,35 @@ public class AgentRunner {
             return fallback;
         }
         return String.valueOf(value);
+    }
+
+    private long costCent(String model, long prompt, long completion) {
+        PlatformProperties.ModelPrice p = props.getTokenPricing().get(model);
+        if (p == null) {
+            return 0L;
+        }
+        return (long) (prompt * p.inputCentPer1k() / 1000.0 + completion * p.outputCentPer1k() / 1000.0);
+    }
+
+    private long routingSavedCost(String chosenModel, long prompt, long completion) {
+        PlatformProperties.ModelRouterConfig cfg = props.getModelRouter();
+        String def = cfg.getTiers().containsKey(cfg.getDefaultTier())
+                ? cfg.getTiers().get(cfg.getDefaultTier()).getModel() : null;
+        if (def == null || def.equals(chosenModel)) {
+            return 0L;
+        }
+        PlatformProperties.ModelPrice dp = props.getTokenPricing().get(def);
+        PlatformProperties.ModelPrice cp = props.getTokenPricing().get(chosenModel);
+        if (dp == null || cp == null) {
+            return 0L;
+        }
+        long defCost = (long) (prompt * dp.inputCentPer1k() / 1000.0 + completion * dp.outputCentPer1k() / 1000.0);
+        long chosenCost = (long) (prompt * cp.inputCentPer1k() / 1000.0 + completion * cp.outputCentPer1k() / 1000.0);
+        return Math.max(0, defCost - chosenCost);
+    }
+
+    private static long estimateTokens(long chars) {
+        return Math.max(0, chars / 4);
     }
 
     @FunctionalInterface

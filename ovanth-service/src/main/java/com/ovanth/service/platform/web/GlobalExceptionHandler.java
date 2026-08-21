@@ -6,6 +6,7 @@ import com.ovanth.service.capability.domain.exception.CapabilityNotFoundExceptio
 import com.ovanth.service.capability.domain.exception.CapabilityNotPublishedException;
 import com.ovanth.service.capability.domain.exception.VersionNotFoundException;
 import com.ovanth.service.file.domain.exception.FileNotFoundException;
+import com.ovanth.service.service.QuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,6 +68,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SecurityException.class)
     public ResponseEntity<ApiError> forbidden(SecurityException e, HttpServletRequest request) {
         return build(HttpStatus.FORBIDDEN, "FORBIDDEN", e.getMessage(), request);
+    }
+
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<ApiError> quotaExceeded(QuotaExceededException e, HttpServletRequest request) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, "QUOTA_EXCEEDED", e.getMessage(), request);
     }
 
     @ExceptionHandler(Exception.class)

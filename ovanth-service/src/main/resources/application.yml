@@ -33,6 +33,68 @@ platform:
   frontend-url: "${OVANTH_FRONTEND_URL:http://localhost:5173}"
   cors-origins: "${OVANTH_CORS_ORIGINS:http://localhost:5173}"
   file-storage-dir: "${OVANTH_FILE_STORAGE_DIR:./data/files}"
+  # 未注册 / 未鉴权业务线的准入策略：STRICT（拦截，默认）| SANDBOX（限廉价模型+小配额）| PERMISSIVE（放行仅计量）
+  access-mode: "${OVANTH_ACCESS_MODE:STRICT}"
+  # 各模型 token 计价（每 1K tokens 的人民币分，支持小数）。用于估算算力成本 & 量化路由节省。
+  # 价格参考 DeepSeek 官网（¥/1M tokens 折算为 分/1k）：chat ≈ 输入0.1944/输出0.792，reasoner ≈ 输入0.396/输出1.577。
+  # key 必须与档位实际使用的模型名一致（见 model-router.tiers）。
+  token-pricing:
+    deepseek-chat:
+      input-cent-per-1k: 0.1944
+      output-cent-per-1k: 0.792
+    deepseek-reasoner:
+      input-cent-per-1k: 0.396
+      output-cent-per-1k: 1.577
+  # 模型分级路由：把不同复杂度任务路由到不同模型档位（复用默认 provider 凭证，仅替换 model 名）
+  model-router:
+    enabled: "${OVANTH_MODEL_ROUTER_ENABLED:true}"
+    # 节省计算的基线档：设为较贵的 reasoner，简单解析任务路由到 cheap=chat 才能量化出「省了多少钱」。
+    # 注意：未匹配到 intent-tiers 的未知意图会落到此默认档（较贵），已注册业务线应把已知意图显式映射。
+    default-tier: standard
+    sandbox-tier: cheap
+    tiers:
+      cheap:
+        model: "${OVANTH_TIER_CHEAP_MODEL:deepseek-chat}"
+      standard:
+        model: "${OVANTH_TIER_STANDARD_MODEL:deepseek-reasoner}"
+      premium:
+        model: "${OVANTH_TIER_PREMIUM_MODEL:deepseek-reasoner}"
+    # 意图 -> 档位；ourAccurateTest 的解析类任务（需求/用例/缺陷/版本）走 cheap，分析类（覆盖率/源码/Git）走 standard
+    intent-tiers:
+      chat: cheap
+      model.generate: cheap
+      skill.run: standard
+      requirement.parse: cheap
+      testcase.parse: cheap
+      defect.parse: cheap
+      version.analyze: cheap
+      coverage.analyze: standard
+      source.analyze: standard
+      git.analyze: standard
+    # 命中即升档 premium 的关键词
+    premium-keywords:
+      - 复杂推理
+      - 分析代码
+      - reason
+      - design
+  # 结果 / 语义缓存：相同（或语义相似）prompt 命中缓存直接返回，零 token
+  response-cache:
+    enabled: "${OVANTH_CACHE_ENABLED:true}"
+    ttl-seconds: 3600
+    max-entries: 2000
+    semantic-enabled: "${OVANTH_CACHE_SEMANTIC:false}"
+    semantic-threshold: 0.92
+  # 上下文裁剪：超长系统提示 / 用户消息截断，控制单次请求 token 预算
+  context-trim:
+    enabled: "${OVANTH_TRIM_ENABLED:true}"
+    max-user-chars: 12000
+    max-system-chars: 4000
+    max-tokens-per-request: 16000
+  # 配额限流：按业务线每日 token 配额拦截超额调用
+  quota:
+    enabled: "${OVANTH_QUOTA_ENABLED:true}"
+    daily-tokens-per-app: 200000
+    sandbox-daily-tokens: 20000
   storage:
     type: "${OVANTH_STORAGE_TYPE:LOCAL}"
     max-file-size: "${OVANTH_MAX_FILE_SIZE:20MB}"

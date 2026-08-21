@@ -1,5 +1,7 @@
 package com.ovanth.service.model;
 
+import java.time.Instant;
+
 public record ModelProvider(
         Long id,
         String tenantId,
@@ -12,5 +14,6 @@ public record ModelProvider(
         boolean defaultProvider,
         int maxTokens,
         double temperature,
-        int timeoutSeconds) {
+        int timeoutSeconds,
+        Instant updatedAt) {
 }

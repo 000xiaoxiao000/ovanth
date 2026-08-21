@@ -94,6 +94,23 @@ public class ApplicationRegistryRepository {
                 "WHERE tenant_id = ? AND application_id = ?", tenantId, applicationId);
     }
 
+    /**
+     * 沙箱模式（SANDBOX）下，未注册业务线被放行时惰性建一条状态为 SANDBOX 的占位行，
+     * 用于控制台可见其调用与计量；仅在不存在时插入，不覆盖已有记录。
+     */
+    public void ensureSandboxRow(String tenantId, String applicationId) {
+        Integer existing = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM " + TABLE + " WHERE tenant_id = ? AND application_id = ?",
+                Integer.class, tenantId, applicationId);
+        if (existing != null && existing > 0) {
+            return;
+        }
+        jdbc.update("INSERT INTO " + TABLE + " "
+                        + "(tenant_id, application_id, name, description, owner, status, updated_at) "
+                        + "VALUES (?, ?, ?, ?, NULL, 'SANDBOX', CURRENT_TIMESTAMP)",
+                tenantId, applicationId, applicationId, "sandbox auto-created");
+    }
+
     private RowMapper<ApplicationRegistry> rowMapper() {
         return (rs, rowNum) -> {
             ApplicationRegistry r = new ApplicationRegistry();
@@ -105,6 +122,8 @@ public class ApplicationRegistryRepository {
             r.setOwner(rs.getString("owner"));
             r.setStatus(rs.getString("status"));
             r.setToken(rs.getString("token"));
+            long quota = rs.getLong("daily_quota_tokens");
+            r.setDailyQuotaTokens(rs.wasNull() ? null : quota);
             r.setCreatedAt(rs.getObject("created_at", OffsetDateTime.class));
             r.setUpdatedAt(rs.getObject("updated_at", OffsetDateTime.class));
             return r;

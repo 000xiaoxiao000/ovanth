@@ -4,6 +4,7 @@ import com.ovanth.service.model.ApplicationRegistry;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.repository.ApplicationRegistryRepository;
 import com.ovanth.service.repository.ApplicationUsageRepository;
+import com.ovanth.service.repository.TokenSavingsRepository;
 import com.ovanth.service.repository.TokenUsageRepository;
 import com.ovanth.service.service.ApplicationRegistrationService;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,15 +33,18 @@ public class ApplicationConsoleController {
     private final ApplicationRegistryRepository registry;
     private final ApplicationUsageRepository usage;
     private final TokenUsageRepository tokenUsage;
+    private final TokenSavingsRepository savings;
     private final ApplicationRegistrationService registration;
 
     public ApplicationConsoleController(ApplicationRegistryRepository registry,
                                        ApplicationUsageRepository usage,
                                        TokenUsageRepository tokenUsage,
+                                       TokenSavingsRepository savings,
                                        ApplicationRegistrationService registration) {
         this.registry = registry;
         this.usage = usage;
         this.tokenUsage = tokenUsage;
+        this.savings = savings;
         this.registration = registration;
     }
 
@@ -51,16 +55,26 @@ public class ApplicationConsoleController {
                 .collect(Collectors.toMap(ApplicationUsageRepository.UsageRow::applicationId,
                         Function.identity()));
         Map<String, TokenUsageRepository.TokenTotal> tokenMap = tokenUsage.totalsByTenant(tenant);
+        Map<String, TokenSavingsRepository.SavingTotal> savedMap = savings.mapByTenant(tenant);
         return registry.list(tenant).stream().map(r -> {
             ApplicationUsageRepository.UsageRow u = usageMap.get(r.getApplicationId());
             TokenUsageRepository.TokenTotal t = tokenMap.get(r.getApplicationId());
+            TokenSavingsRepository.SavingTotal s = savedMap.get(r.getApplicationId());
             return new ApplicationSummary(r.getId(), r.getApplicationId(), r.getName(), r.getOwner(),
                     r.getStatus(), r.getToken() != null, u == null ? 0 : u.total(),
                     u == null ? 0 : u.success(), u == null ? 0 : u.failed(),
                     u == null ? null : u.lastActive(),
                     t == null ? 0 : t.promptTokens(), t == null ? 0 : t.completionTokens(),
-                    t == null ? 0 : t.costCent());
+                    t == null ? 0 : t.costCent(),
+                    s == null ? 0 : s.savedPromptTokens(), s == null ? 0 : s.savedCompletionTokens(),
+                    s == null ? 0 : s.savedCostCent());
         }).toList();
+    }
+
+    /** 省 token 杠杆 ROI 总览：按杠杆（CACHE_HIT / MODEL_ROUTING / CONTEXT_TRIM）聚合的节省量。 */
+    @GetMapping("/savings")
+    public List<TokenSavingsRepository.SavingTotal> savings() {
+        return savings.totalsByTenant(TenantContext.currentTenant());
     }
 
     /**
@@ -90,12 +104,15 @@ public class ApplicationConsoleController {
                 .filter(x -> x.applicationId().equals(applicationId))
                 .findFirst().orElse(null);
         TokenUsageRepository.TokenTotal t = tokenUsage.totalsByTenant(tenant).get(applicationId);
+        TokenSavingsRepository.SavingTotal s = savings.mapByTenant(tenant).get(applicationId);
         return new ApplicationDetail(r.getApplicationId(), r.getName(), r.getDescription(),
                 r.getOwner(), r.getStatus(), r.getToken() != null,
                 u == null ? 0 : u.total(), u == null ? 0 : u.success(),
                 u == null ? 0 : u.failed(), u == null ? null : u.lastActive(),
                 t == null ? 0 : t.promptTokens(), t == null ? 0 : t.completionTokens(),
-                t == null ? 0 : t.costCent());
+                t == null ? 0 : t.costCent(),
+                s == null ? 0 : s.savedPromptTokens(), s == null ? 0 : s.savedCompletionTokens(),
+                s == null ? 0 : s.savedCostCent());
     }
 
     @PostMapping("/{applicationId}/deactivate")
@@ -124,13 +141,15 @@ public class ApplicationConsoleController {
     public record ApplicationSummary(Long id, String applicationId, String name, String owner,
                                      String status, boolean tokenActive, long total, long success,
                                      long failed, OffsetDateTime lastActive,
-                                     long tokenPromptTokens, long tokenCompletionTokens, long tokenCostCent) {
+                                     long tokenPromptTokens, long tokenCompletionTokens, long tokenCostCent,
+                                     long savedPromptTokens, long savedCompletionTokens, long savedCostCent) {
     }
 
     public record ApplicationDetail(String applicationId, String name, String description, String owner,
                                     String status, boolean tokenActive, long total, long success,
                                     long failed, OffsetDateTime lastActive,
-                                    long tokenPromptTokens, long tokenCompletionTokens, long tokenCostCent) {
+                                    long tokenPromptTokens, long tokenCompletionTokens, long tokenCostCent,
+                                    long savedPromptTokens, long savedCompletionTokens, long savedCostCent) {
     }
 
     public record SaveResult(String applicationId, String token) {

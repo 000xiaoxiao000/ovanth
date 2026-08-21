@@ -27,6 +27,25 @@ export type ApplicationSummary = {
   tokenPromptTokens: number;
   tokenCompletionTokens: number;
   tokenCostCent: number;
+  /** 省 token 杠杆省下的量（来自 token_savings 聚合，ROI 量化）。 */
+  savedPromptTokens: number;
+  savedCompletionTokens: number;
+  savedCostCent: number;
+};
+
+/** 省 token 杠杆 ROI 明细（按杠杆聚合：CACHE_HIT / MODEL_ROUTING / CONTEXT_TRIM）。 */
+export type ApplicationSavingsTotal = {
+  applicationId: string | null;
+  lever: string | null;
+  savedPromptTokens: number;
+  savedCompletionTokens: number;
+  savedCostCent: number;
+  count: number;
+};
+
+/** 平台准入模式（STRICT / SANDBOX / PERMISSIVE）。 */
+export type PlatformConfig = {
+  accessMode: string;
 };
 
 /** 业务线详情：注册信息 + 令牌状态 + 使用情况 + Token 消耗。 */
@@ -114,3 +133,22 @@ export type SaveApplicationResult = {
   /** 首次注册时返回的明文令牌；更新已有记录时为 null。 */
   token: string | null;
 };
+
+/** 省 token 杠杆 ROI 总览（按杠杆聚合）。 */
+export async function listApplicationSavings(
+  ctx: RequestCtx,
+): Promise<ApplicationSavingsTotal[]> {
+  return apiFetch<ApplicationSavingsTotal[]>(
+    ctx.apiBase,
+    '/console/applications/savings',
+    { token: ctx.token, tenantId: ctx.tenantId },
+  );
+}
+
+/** 平台准入模式等公开配置。 */
+export async function getPlatformConfig(ctx: RequestCtx): Promise<PlatformConfig> {
+  return apiFetch<PlatformConfig>(ctx.apiBase, '/ai/config', {
+    token: ctx.token,
+    tenantId: ctx.tenantId,
+  });
+}

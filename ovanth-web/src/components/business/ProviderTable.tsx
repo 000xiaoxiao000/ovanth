@@ -32,16 +32,21 @@ export function ProviderTable({
     return PROVIDER_TYPE_LABELS[row.providerType] ?? 'OpenAI 兼容';
   };
 
+  // 列表里的更新时间格式化（ISO 字符串 -> 本地可读）
+  const formatTime = (value?: string | null): string => {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleString('zh-CN', { hour12: false });
+  };
+
   const columns: Column<ProviderItem>[] = [
     {
       key: 'name',
       title: '模型名称',
       nowrap: true,
       render: (row) => (
-        <span className="flex items-center gap-1.5">
-          <span className="font-medium text-ink-900">{row.model || row.name}</span>
-          {row.defaultProvider ? <Chip>当前</Chip> : null}
-        </span>
+        <span className="font-medium text-ink-900">{row.model || row.name}</span>
       ),
     },
     {
@@ -51,6 +56,36 @@ export function ProviderTable({
       render: (row) => providerLabel(row),
     },
     {
+      key: 'defaultProvider',
+      title: '当前模型',
+      nowrap: true,
+      render: (row) =>
+        row.defaultProvider ? <Chip>当前</Chip> : <span className="text-ink-300">—</span>,
+    },
+    {
+      key: 'apiKeyConfigured',
+      title: '密钥状态',
+      nowrap: true,
+      render: (row) => (
+        <StatusTag tone={row.apiKeyConfigured ? 'success' : 'neutral'} size="sm">
+          {row.apiKeyConfigured ? '已设置' : '未设置'}
+        </StatusTag>
+      ),
+    },
+    {
+      key: 'params',
+      title: '生成参数',
+      nowrap: true,
+      render: (row) => (
+        <span
+          className="font-mono text-sm text-ink-500"
+          title={`回复长度 ${row.maxTokens} / 风格 ${row.temperature} / 超时 ${row.timeoutSeconds}s`}
+        >
+          {row.maxTokens}·{row.temperature}·{row.timeoutSeconds}s
+        </span>
+      ),
+    },
+    {
       key: 'baseUrl',
       title: '接口地址',
       render: (row) => (
@@ -58,6 +93,12 @@ export function ProviderTable({
           {row.baseUrl}
         </span>
       ),
+    },
+    {
+      key: 'updatedAt',
+      title: '更新时间',
+      nowrap: true,
+      render: (row) => <span className="text-sm text-ink-500">{formatTime(row.updatedAt)}</span>,
     },
     {
       key: 'enabled',

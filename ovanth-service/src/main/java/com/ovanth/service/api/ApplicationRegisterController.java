@@ -1,7 +1,9 @@
 package com.ovanth.service.api;
 
+import com.ovanth.service.config.PlatformProperties;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.service.ApplicationRegistrationService;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,9 +23,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApplicationRegisterController {
 
     private final ApplicationRegistrationService registration;
+    private final PlatformProperties props;
 
-    public ApplicationRegisterController(ApplicationRegistrationService registration) {
+    public ApplicationRegisterController(ApplicationRegistrationService registration, PlatformProperties props) {
         this.registration = registration;
+        this.props = props;
+    }
+
+    /** 平台准入模式（STRICT / SANDBOX / PERMISSIVE），便于业务线侧感知当前是否处于沙箱。 */
+    @GetMapping("/config")
+    public java.util.Map<String, String> config() {
+        return java.util.Map.of("accessMode", props.getAccessMode().name());
     }
 
     @PostMapping("/register")

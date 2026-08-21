@@ -4,6 +4,7 @@ import com.ovanth.service.model.ModelProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,7 +26,8 @@ public class ModelProviderRepository {
                         rs.getString("provider_type"), rs.getString("base_url"), rs.getString("model"),
                         rs.getString("api_key_ciphertext") != null, rs.getBoolean("enabled"),
                         rs.getBoolean("is_default"), rs.getInt("max_tokens"),
-                        rs.getDouble("temperature"), rs.getInt("timeout_seconds")), tenantId);
+                        rs.getDouble("temperature"), rs.getInt("timeout_seconds"),
+                        rs.getObject("updated_at", Instant.class)), tenantId);
     }
 
     public Optional<StoredProvider> findDefault(String tenantId) {

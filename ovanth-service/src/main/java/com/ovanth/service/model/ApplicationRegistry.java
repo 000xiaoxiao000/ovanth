@@ -16,6 +16,8 @@ public class ApplicationRegistry {
     private String owner;
     private String status;
     private String token;
+    /** 业务线每日 token 配额（null = 使用全局默认配额）。 */
+    private Long dailyQuotaTokens;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
@@ -73,6 +75,14 @@ public class ApplicationRegistry {
 
     public void setToken(String token) {
         this.token = token;
+    }
+
+    public Long getDailyQuotaTokens() {
+        return dailyQuotaTokens;
+    }
+
+    public void setDailyQuotaTokens(Long dailyQuotaTokens) {
+        this.dailyQuotaTokens = dailyQuotaTokens;
     }
 
     public String getStatus() {

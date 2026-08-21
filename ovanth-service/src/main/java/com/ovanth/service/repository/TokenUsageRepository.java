@@ -45,6 +45,14 @@ public class TokenUsageRepository {
                 .collect(Collectors.toMap(TokenTotal::applicationId, Function.identity()));
     }
 
+    /** 自指定时间起、某业务线累计消耗的 token 数（prompt + completion），用于配额限流。 */
+    public long tokensSince(String tenantId, String applicationId, java.sql.Timestamp since) {
+        Long v = jdbc.queryForObject("SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM " + TABLE
+                        + " WHERE tenant_id = ? AND application_id = ? AND created_at >= ?",
+                Long.class, tenantId, applicationId, since);
+        return v != null ? v : 0L;
+    }
+
     public record TokenTotal(String applicationId, long promptTokens, long completionTokens, long costCent) {
     }
 
@@ -53,8 +61,8 @@ public class TokenUsageRepository {
         if (price == null) {
             return 0L;
         }
-        long inputCost = promptTokens * price.inputCentPer1k() / 1000;
-        long outputCost = completionTokens * price.outputCentPer1k() / 1000;
+        long inputCost = (long) (promptTokens * price.inputCentPer1k() / 1000.0);
+        long outputCost = (long) (completionTokens * price.outputCentPer1k() / 1000.0);
         return inputCost + outputCost;
     }
 

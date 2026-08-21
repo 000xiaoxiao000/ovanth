@@ -95,6 +95,8 @@ export type ProviderItem = {
   maxTokens: number;
   temperature: number;
   timeoutSeconds: number;
+  /** 最后更新时间，ISO-8601 字符串；列表接口返回，保存接口不返回。 */
+  updatedAt?: string;
 };
 
 export type FileItem = {

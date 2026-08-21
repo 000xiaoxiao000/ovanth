@@ -19,8 +19,12 @@ import {
   type ApplicationDetail,
   type ApplicationFormValue,
   type ApplicationSummary,
+  type ApplicationSavingsTotal,
+  type PlatformConfig,
   deactivateApplication,
   getApplication,
+  getPlatformConfig,
+  listApplicationSavings,
   listApplications,
   revokeApplicationToken,
   rotateApplicationToken,
@@ -35,6 +39,16 @@ const EMPTY_FORM: ApplicationFormValue = {
   status: 'ACTIVE',
 };
 
+const LEVER_LABELS: Record<string, string> = {
+  CACHE_HIT: '结果/语义缓存',
+  MODEL_ROUTING: '模型分级路由',
+  CONTEXT_TRIM: '上下文裁剪',
+};
+
+function leverLabel(lever: string): string {
+  return LEVER_LABELS[lever] ?? lever;
+}
+
 /** 业务线接入：哪些业务线接入了平台、使用情况，以及令牌管控。 */
 export function ApplicationsPage() {
   const { ctx } = useConsole();
@@ -43,6 +57,8 @@ export function ApplicationsPage() {
   const { loading, run } = useAsyncAction();
 
   const [applications, setApplications] = useState<ApplicationSummary[]>([]);
+  const [savings, setSavings] = useState<ApplicationSavingsTotal[]>([]);
+  const [accessMode, setAccessMode] = useState<string>('STRICT');
   const [form, setForm] = useState<ApplicationFormValue>({ ...EMPTY_FORM });
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
@@ -53,8 +69,14 @@ export function ApplicationsPage() {
 
   const refresh = useCallback(async () => {
     await run(async () => {
-      const data = await listApplications(ctx);
+      const [data, savingsData, cfg] = await Promise.all([
+        listApplications(ctx),
+        listApplicationSavings(ctx),
+        getPlatformConfig(ctx).catch(() => ({ accessMode: 'STRICT' })),
+      ]);
       setApplications(data);
+      setSavings(savingsData);
+      setAccessMode(cfg.accessMode);
     });
   }, [ctx, run]);
 
@@ -153,9 +175,31 @@ export function ApplicationsPage() {
       failed: applications.reduce((sum, item) => sum + item.failed, 0),
       tokenTotal: applications.reduce((sum, item) => sum + item.tokenPromptTokens + item.tokenCompletionTokens, 0),
       costCent: applications.reduce((sum, item) => sum + item.tokenCostCent, 0),
+      savedTotal: applications.reduce((sum, item) => sum + item.savedPromptTokens + item.savedCompletionTokens, 0),
+      savedCostCent: applications.reduce((sum, item) => sum + item.savedCostCent, 0),
     }),
     [applications],
   );
+
+  const savingsByLever = useMemo(() => {
+    const map = new Map<string, ApplicationSavingsTotal>();
+    for (const s of savings) {
+      if (!s.lever) continue;
+      const prev = map.get(s.lever) ?? { applicationId: null, lever: s.lever, savedPromptTokens: 0, savedCompletionTokens: 0, savedCostCent: 0, count: 0 };
+      prev.savedPromptTokens += s.savedPromptTokens;
+      prev.savedCompletionTokens += s.savedCompletionTokens;
+      prev.savedCostCent += s.savedCostCent;
+      prev.count += s.count;
+      map.set(s.lever, prev);
+    }
+    return Array.from(map.values());
+  }, [savings]);
+
+  const accessModeLabel: Record<string, string> = {
+    STRICT: '严格模式（未注册即拦截）',
+    SANDBOX: '沙箱模式（限模型+配额）',
+    PERMISSIVE: '宽松模式（放行仅计量）',
+  };
 
   const view = useListView<ApplicationSummary>('applications', applications, (item) => [
     item.applicationId,
@@ -181,7 +225,7 @@ export function ApplicationsPage() {
 
   return (
     <div>
-      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-6">
         <StatCard
           label="接入业务线"
           value={summary.count}
@@ -217,7 +261,40 @@ export function ApplicationsPage() {
           tone="warning"
           icon={<CpuIcon size={16} />}
         />
+        <StatCard
+          label="省下 Token（ROI）"
+          value={summary.savedTotal.toLocaleString()}
+          hint={`省下约 ¥${(summary.savedCostCent / 100).toFixed(2)}`}
+          tone="success"
+          icon={<CheckCircleIcon size={16} />}
+        />
       </div>
+
+      <div className="mb-4 flex items-center gap-2 text-xs text-ink-500">
+        <span className="font-medium text-ink-600">平台准入模式：</span>
+        <span className="rounded-full bg-subtle px-2 py-0.5 font-medium text-ink-700">{accessMode}</span>
+        <span>{accessModeLabel[accessMode] ?? ''}</span>
+      </div>
+
+      <Card title="省 token 杠杆战果（ROI）" className="mb-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {savingsByLever.length === 0 ? (
+            <p className="col-span-full text-sm text-ink-400">暂无节省记录，调用将在命中缓存 / 路由廉价模型 / 触发裁剪时累计。</p>
+          ) : (
+            savingsByLever.map((s) => (
+              <div key={s.lever} className="rounded border border-line bg-subtle px-3 py-3">
+                <div className="text-xs font-medium text-ink-500">{leverLabel(s.lever)}</div>
+                <div className="mt-1 text-lg font-semibold tabular-nums text-ink-900">
+                  {(s.savedPromptTokens + s.savedCompletionTokens).toLocaleString()}
+                </div>
+                <div className="text-xs text-ink-400">
+                  省下约 ¥{(s.savedCostCent / 100).toFixed(2)} · {s.count} 次
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(420px,40%)]">
         <Card
