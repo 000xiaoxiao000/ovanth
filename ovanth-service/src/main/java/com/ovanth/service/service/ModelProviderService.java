@@ -27,12 +27,45 @@ public class ModelProviderService {
         return repository.list(tenantId);
     }
 
+    /**
+     * 按名称查询已保存的访问密钥明文。
+     * 供前端显隐切换时回显真实密钥；不存在或未设置时返回 null。
+     */
+    public String getSecret(String tenantId, String name) {
+        return repository.findByName(tenantId, name.trim())
+                .map(stored -> secrets.decrypt(stored.encryptedApiKey()))
+                .orElse(null);
+    }
+
     public ResolvedProvider resolve() {
         return repository.findDefault(TenantContext.currentTenant())
                 .map(p -> new ResolvedProvider(p.baseUrl(), p.model(), secrets.decrypt(p.encryptedApiKey()),
                         p.maxTokens(), p.temperature(), p.timeoutSeconds()))
                 .orElse(new ResolvedProvider(defaults.getBaseUrl(), defaults.getModel(), defaults.getApiKey(),
                         defaults.getMaxTokens(), defaults.getTemperature(), defaults.getTimeoutSeconds()));
+    }
+
+    /**
+     * 按业务线指定的模型 provider id 解析 provider；未指定或不存在时退化为租户默认 provider。
+     * 供 AgentRunner 在「业务线 × 模型」维度路由生成请求。
+     */
+    public ResolvedProvider resolve(Long modelProviderId) {
+        if (modelProviderId != null) {
+            return repository.findById(TenantContext.currentTenant(), modelProviderId)
+                    .map(p -> new ResolvedProvider(p.baseUrl(), p.model(), secrets.decrypt(p.encryptedApiKey()),
+                            p.maxTokens(), p.temperature(), p.timeoutSeconds()))
+                    .orElseGet(this::resolve);
+        }
+        return resolve();
+    }
+
+    /** 解析实际生效的模型 provider id：请求指定且存在则用，否则用租户默认。 */
+    public Long resolveId(Long requested) {
+        String tenant = TenantContext.currentTenant();
+        if (requested != null && repository.findById(tenant, requested).isPresent()) {
+            return requested;
+        }
+        return repository.findDefault(tenant).map(ModelProviderRepository.StoredProvider::id).orElse(null);
     }
 
     public void save(String tenantId, ProviderCommand command) {

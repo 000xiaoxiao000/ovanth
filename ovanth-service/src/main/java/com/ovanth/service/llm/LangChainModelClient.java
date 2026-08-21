@@ -51,6 +51,30 @@ public class LangChainModelClient implements ModelClient {
         return fallback.unavailable("model.generate", lastFailure == null ? "empty response" : lastFailure.getMessage());
     }
 
+    @Override
+    public String generate(String systemPrompt, String userMessage, ModelProviderService.ResolvedProvider provider) {
+        ModelProviderService.ResolvedProvider p = provider != null ? provider : providers.resolve();
+        if (!StringUtils.hasText(p.apiKey())) {
+            return fallback.unavailable("chat", "no model provider credential is configured");
+        }
+
+        RuntimeException lastFailure = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                ChatResponse response = chatModel(p).chat(SystemMessage.from(systemPrompt), UserMessage.from(userMessage));
+                if (response != null && response.aiMessage() != null && StringUtils.hasText(response.aiMessage().text())) {
+                    return response.aiMessage().text();
+                }
+                log.warn("AI model returned empty response, attempt={}", attempt);
+            } catch (RuntimeException e) {
+                lastFailure = e;
+                log.warn("AI model call failed, attempt={}/{}: {}", attempt, MAX_ATTEMPTS, e.toString());
+            }
+        }
+
+        return fallback.unavailable("model.generate", lastFailure == null ? "empty response" : lastFailure.getMessage());
+    }
+
     private ChatModel chatModel(ModelProviderService.ResolvedProvider provider) {
         return OpenAiChatModel.builder()
                 .baseUrl(provider.baseUrl())

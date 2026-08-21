@@ -52,6 +52,18 @@ public class ModelProviderRepository {
         return providers.stream().findFirst();
     }
 
+    public Optional<StoredProvider> findById(String tenantId, Long id) {
+        List<StoredProvider> providers = jdbc.query(
+                "SELECT * FROM " + TABLE + " WHERE tenant_id = ? AND id = ?",
+                (rs, rowNum) -> new StoredProvider(
+                        rs.getLong("id"), rs.getString("tenant_id"), rs.getString("name"),
+                        rs.getString("provider_type"), rs.getString("base_url"), rs.getString("model"),
+                        rs.getString("api_key_ciphertext"), rs.getInt("max_tokens"),
+                        rs.getDouble("temperature"), rs.getInt("timeout_seconds"),
+                        rs.getBoolean("enabled"), rs.getBoolean("is_default")), tenantId, id);
+        return providers.stream().findFirst();
+    }
+
     public void save(String tenantId, String name, String providerType, String baseUrl, String model,
                      String encryptedKey, boolean enabled, boolean defaultProvider,
                      int maxTokens, double temperature, int timeoutSeconds) {

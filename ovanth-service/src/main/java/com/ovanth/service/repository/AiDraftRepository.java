@@ -82,8 +82,8 @@ public class AiDraftRepository {
     }
 
     /**
-     * 按状态批量变更（设计：人工批量确认 / 驳回）。
-     * 仅作用于当前租户；返回更新的行数。
+     * Update rows by current status (design: manual feature confirm / reject).
+     * Scoped to current tenant; returns number of updated rows.
      */
     public int confirmByStatus(AiDraftStatus currentStatus, AiDraftStatus newStatus) {
         return jdbc.update("UPDATE " + TABLE + " SET status = ?, confirmed_at = CASE WHEN ? = 'CONFIRMED' THEN CURRENT_TIMESTAMP ELSE confirmed_at END, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND status = ?",

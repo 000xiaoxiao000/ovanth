@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,8 +36,9 @@ public class AiTaskController {
     }
 
     @PostMapping
-    public AiTaskResponse submit(@RequestBody AiTaskRequest request) {
-        return new AiTaskResponse(agentRunner.submit(request));
+    public AiTaskResponse submit(@RequestBody AiTaskRequest request,
+                                @RequestHeader(value = "X-Application-Token", required = false) String token) {
+        return new AiTaskResponse(agentRunner.submit(request, token));
     }
 
     @GetMapping("/{taskId}")

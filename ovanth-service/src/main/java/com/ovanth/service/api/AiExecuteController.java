@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,9 +33,10 @@ public class AiExecuteController {
     }
 
     @PostMapping("/execute")
-    public ResponseEntity<JsonNode> execute(@RequestBody AiTaskRequest request) {
+    public ResponseEntity<JsonNode> execute(@RequestBody AiTaskRequest request,
+                                           @RequestHeader(value = "X-Application-Token", required = false) String token) {
         try {
-            String payload = agentRunner.execute(request);
+            String payload = agentRunner.execute(request, token);
             return ResponseEntity.ok(objectMapper.readTree(payload));
         } catch (Exception e) {
             log.warn("AI execute failed, intent={}: {}", request.getIntent(), e.toString());

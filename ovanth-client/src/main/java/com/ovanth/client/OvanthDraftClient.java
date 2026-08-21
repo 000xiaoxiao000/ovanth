@@ -10,7 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -22,7 +24,7 @@ public class OvanthDraftClient {
 
     private static final Logger log = LoggerFactory.getLogger(OvanthDraftClient.class);
 
-    private final RestClient restClient;
+    private RestClient restClient;
     private final RestClient pingClient;
     private final ObjectMapper objectMapper;
     private final OvanthProperties properties;
@@ -35,6 +37,17 @@ public class OvanthDraftClient {
                 .baseUrl(properties.getBaseUrl())
                 .requestFactory(createRequestFactory(Math.min(properties.getConnectTimeoutMs(), 2000), 3000))
                 .build();
+    }
+
+    /**
+     * 动态更新业务线访问令牌。注册成功后调用此方法，后续 AI 调用会自动携带新的 token。
+     */
+    public synchronized void setApplicationToken(String applicationToken) {
+        if (applicationToken != null && !applicationToken.isBlank()) {
+            properties.setApplicationToken(applicationToken);
+            this.restClient = requestBuilder().build();
+            log.debug("ovanth application token updated");
+        }
     }
 
     private SimpleClientHttpRequestFactory createRequestFactory(int connectTimeoutMs, int readTimeoutMs) {
@@ -61,6 +74,74 @@ public class OvanthDraftClient {
         }
     }
 
+    /**
+     * 接入自检：业务线调用此方法确认自己是否已关联 AI 能力平台、是否被准入、可用哪些模型。
+     * 不依赖任何任务发起，纯只读探针。结果为结构化 {@link HandshakeResult}，便于业务线启动/集成自检时直接读取。
+     */
+    public HandshakeResult handshake(String applicationId) {
+        try {
+            JsonNode response = restClient.get()
+                    .uri(UriComponentsBuilder.fromPath("/api/ai/handshake")
+                            .queryParam("applicationId", applicationId)
+                            .build(true)
+                            .toUriString())
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (response == null) {
+                return new HandshakeResult(false, false, false, false, "平台无响应");
+            }
+            return new HandshakeResult(
+                    response.path("registered").asBoolean(false),
+                    response.path("active").asBoolean(false),
+                    response.path("tokenValid").asBoolean(false),
+                    response.path("allowed").asBoolean(false),
+                    response.path("reason").asText(""));
+        } catch (Exception e) {
+            log.debug("ovanth handshake failed: {}", e.toString());
+            return new HandshakeResult(false, false, false, false, "握手失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 业务线主动接入平台：上报自身身份，平台签发令牌并在响应中返回明文令牌（仅此一次）。
+     * 调用方需自行保存令牌，并在后续每次 AI 调用时通过 ovanth.application-token 配置提供。
+     */
+    public RegisterResult register(String applicationId, String name, String owner, String description) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("applicationId", applicationId);
+        body.put("name", name);
+        if (owner != null && !owner.isBlank()) {
+            body.put("owner", owner);
+        }
+        if (description != null && !description.isBlank()) {
+            body.put("description", description);
+        }
+        JsonNode response = restClient.post()
+                .uri("/api/ai/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class);
+        if (response == null) {
+            throw new IllegalStateException("ovanth register returned empty response");
+        }
+        String token = response.path("token").asText(null);
+        if (token == null || token.isBlank()) {
+            throw new IllegalStateException("ovanth register returned empty token");
+        }
+        setApplicationToken(token);
+        return new RegisterResult(
+                response.path("applicationId").asText(applicationId),
+                token);
+    }
+
+    public record HandshakeResult(boolean registered, boolean active, boolean tokenValid,
+                                  boolean allowed, String reason) {
+    }
+
+    public record RegisterResult(String applicationId, String token) {
+    }
+
     public RestClient.Builder requestBuilder() {
         RestClient.Builder builder = RestClient.builder()
                 .baseUrl(properties.getBaseUrl())
@@ -70,6 +151,9 @@ public class OvanthDraftClient {
         }
         if (properties.getUserId() != null && !properties.getUserId().isBlank()) {
             builder.defaultHeader("X-User-Id", properties.getUserId());
+        }
+        if (properties.getApplicationToken() != null && !properties.getApplicationToken().isBlank()) {
+            builder.defaultHeader("X-Application-Token", properties.getApplicationToken());
         }
         return builder;
     }

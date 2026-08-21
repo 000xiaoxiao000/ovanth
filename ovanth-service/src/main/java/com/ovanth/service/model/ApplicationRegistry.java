@@ -15,6 +15,7 @@ public class ApplicationRegistry {
     private String description;
     private String owner;
     private String status;
+    private String token;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
@@ -64,6 +65,14 @@ public class ApplicationRegistry {
 
     public void setOwner(String owner) {
         this.owner = owner;
+    }
+
+    public String getToken() {
+        return token;
+    }
+
+    public void setToken(String token) {
+        this.token = token;
     }
 
     public String getStatus() {

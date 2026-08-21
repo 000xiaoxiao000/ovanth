@@ -1,4 +1,4 @@
-import { apiFetch, type ProviderItem } from '@/api';
+import { apiFetch } from '@/api';
 import type { RequestCtx } from '@/services/types';
 
 /** 业务线表单值（新增/编辑共用，后端按 applicationId upsert）。 */
@@ -17,23 +17,17 @@ export type ApplicationSummary = {
   name: string;
   owner: string;
   status: string;
+  /** 是否已签发接入令牌（吊销后为 false）。 */
+  tokenActive: boolean;
   total: number;
   success: number;
   failed: number;
   lastActive?: string | null;
 };
 
-/** 业务线详情：在列表项基础上补充描述与「租户可用模型列表」（阶段1模型粒度近似）。 */
+/** 业务线详情：注册信息 + 令牌状态 + 使用情况。 */
 export type ApplicationDetail = ApplicationSummary & {
   description?: string | null;
-  availableModels: ProviderItem[];
-};
-
-/** 从 ai_draft 自动发现的未注册业务线候选。 */
-export type DiscoverCandidate = {
-  applicationId: string;
-  total: number;
-  lastActive?: string | null;
 };
 
 /** 业务线状态选项。 */
@@ -50,20 +44,12 @@ export async function listApplications(ctx: RequestCtx): Promise<ApplicationSumm
   });
 }
 
-/** 发现尚未注册的业务线：从已有调用记录（ai_draft）中自动识别。 */
-export async function discoverApplications(ctx: RequestCtx): Promise<DiscoverCandidate[]> {
-  return apiFetch<DiscoverCandidate[]>(ctx.apiBase, '/console/applications/discover', {
-    token: ctx.token,
-    tenantId: ctx.tenantId,
-  });
-}
-
-/** 新增或更新业务线（upsert 语义）。带 token + tenantId 头。 */
+/** 新增或更新业务线元数据。首次注册时平台会签发令牌，响应中返回明文令牌（仅一次）。 */
 export async function saveApplication(
   ctx: RequestCtx,
   form: ApplicationFormValue,
-): Promise<void> {
-  await apiFetch<void>(ctx.apiBase, '/console/applications', {
+): Promise<SaveApplicationResult> {
+  return apiFetch<SaveApplicationResult>(ctx.apiBase, '/console/applications', {
     method: 'POST',
     token: ctx.token,
     tenantId: ctx.tenantId,
@@ -71,7 +57,7 @@ export async function saveApplication(
   });
 }
 
-/** 业务线详情（含租户可用模型列表）。 */
+/** 业务线详情（含令牌状态）。 */
 export async function getApplication(
   ctx: RequestCtx,
   applicationId: string,
@@ -94,3 +80,33 @@ export async function deactivateApplication(
     { method: 'POST', token: ctx.token, tenantId: ctx.tenantId },
   );
 }
+
+/** 吊销业务线令牌：清空凭证，该业务线后续调用将被拒绝。 */
+export async function revokeApplicationToken(
+  ctx: RequestCtx,
+  applicationId: string,
+): Promise<void> {
+  await apiFetch<void>(
+    ctx.apiBase,
+    `/console/applications/${encodeURIComponent(applicationId)}/revoke-token`,
+    { method: 'POST', token: ctx.token, tenantId: ctx.tenantId },
+  );
+}
+
+/** 重置业务线令牌：生成新令牌并恢复启用，返回明文令牌（仅一次）。 */
+export async function rotateApplicationToken(
+  ctx: RequestCtx,
+  applicationId: string,
+): Promise<{ token: string }> {
+  return apiFetch<{ token: string }>(
+    ctx.apiBase,
+    `/console/applications/${encodeURIComponent(applicationId)}/rotate-token`,
+    { method: 'POST', token: ctx.token, tenantId: ctx.tenantId },
+  );
+}
+
+export type SaveApplicationResult = {
+  applicationId: string;
+  /** 首次注册时返回的明文令牌；更新已有记录时为 null。 */
+  token: string | null;
+};

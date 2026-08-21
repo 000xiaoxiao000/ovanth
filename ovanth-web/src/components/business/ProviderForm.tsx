@@ -23,6 +23,8 @@ export type ProviderFormProps = {
   onApplyPreset: (model: string) => void;
   onSubmit: () => void;
   submitting?: boolean;
+  /** 用户主动查看已保存密钥时调用；不存在或未设置时返回 null。 */
+  onRevealSecret?: () => Promise<string | null>;
 };
 
 /** 已保存密钥的占位显示，不会作为真实值提交。 */
@@ -34,11 +36,13 @@ function SecretApiKeyInput({
   onChange,
   configured,
   resetKey,
+  onReveal,
 }: {
   value: string;
   onChange: (next: string) => void;
   configured: boolean;
   resetKey?: string | number;
+  onReveal?: () => Promise<string | null>;
 }) {
   const [show, setShow] = useState(false);
   const [isMasked, setIsMasked] = useState(configured && !value);
@@ -97,12 +101,23 @@ function SecretApiKeyInput({
       />
       <button
         type="button"
-        onClick={() => setShow((prev) => !prev)}
+        onClick={async () => {
+          if (isMasked && !value && onReveal) {
+            const secret = await onReveal();
+            if (secret !== null) {
+              setIsMasked(false);
+              onChange(secret);
+              setShow(true);
+            }
+            return;
+          }
+          setShow((prev) => !prev);
+        }}
         className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-400 transition hover:bg-subtle hover:text-ink-600 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-        aria-label={show ? '隐藏密钥' : '显示密钥'}
-        title={show ? '隐藏密钥' : '显示密钥'}
+        aria-label={show ? '点击可显示' : '点击可隐藏'}
+        title={show ? '点击可显示' : '点击可隐藏'}
       >
-        {show ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+        {show ? <EyeIcon size={16} /> : <EyeOffIcon size={16} />}
       </button>
     </div>
   );
@@ -116,6 +131,7 @@ export function ProviderForm({
   onApplyPreset,
   onSubmit,
   submitting = false,
+  onRevealSecret,
 }: ProviderFormProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -175,6 +191,7 @@ export function ProviderForm({
           onChange={(next) => onChange({ apiKey: next })}
           configured={value.apiKeyConfigured ?? false}
           resetKey={secretResetKey}
+          onReveal={onRevealSecret}
         />
       </Field>
 

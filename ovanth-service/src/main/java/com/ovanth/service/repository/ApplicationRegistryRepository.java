@@ -34,7 +34,7 @@ public class ApplicationRegistryRepository {
                 .findFirst();
     }
 
-    /** 按 (tenant_id, application_id) upsert；description/owner 留空时保留原值。 */
+    /** 按 (tenant_id, application_id) upsert 元数据；不触碰 token 字段，避免误吊销已有凭证。 */
     public void upsert(String tenantId, String applicationId, String name, String description,
                        String owner, String status) {
         Integer existing = jdbc.queryForObject(
@@ -54,6 +54,41 @@ public class ApplicationRegistryRepository {
         }
     }
 
+    /**
+     * 业务线主动注册 / 重新注册：写入元数据并（重新）签发 token 摘要，状态置为 ACTIVE。
+     * 用于 /api/ai/register 与控制台「重置令牌」。
+     */
+    public void register(String tenantId, String applicationId, String name, String description,
+                         String owner, String tokenHash) {
+        Integer existing = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM " + TABLE + " WHERE tenant_id = ? AND application_id = ?",
+                Integer.class, tenantId, applicationId);
+        if (existing != null && existing > 0) {
+            jdbc.update("UPDATE " + TABLE + " " +
+                            "SET name = COALESCE(?, name), description = COALESCE(?, description), " +
+                            "owner = COALESCE(?, owner), status = 'ACTIVE', token = ?, updated_at = CURRENT_TIMESTAMP " +
+                            "WHERE tenant_id = ? AND application_id = ?",
+                    name, description, owner, tokenHash, tenantId, applicationId);
+        } else {
+            jdbc.update("INSERT INTO " + TABLE + " " +
+                            "(tenant_id, application_id, name, description, owner, status, token, updated_at) " +
+                            "VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, CURRENT_TIMESTAMP)",
+                    tenantId, applicationId, name, description, owner, tokenHash);
+        }
+    }
+
+    /** 重置令牌：生成新 token 摘要并恢复 ACTIVE。 */
+    public void rotateToken(String tenantId, String applicationId, String tokenHash) {
+        jdbc.update("UPDATE " + TABLE + " SET token = ?, status = 'ACTIVE', updated_at = CURRENT_TIMESTAMP " +
+                "WHERE tenant_id = ? AND application_id = ?", tokenHash, tenantId, applicationId);
+    }
+
+    /** 吊销令牌：清空 token，调用方后续请求将被拒绝（恢复需重新注册 / 重置）。 */
+    public void revokeToken(String tenantId, String applicationId) {
+        jdbc.update("UPDATE " + TABLE + " SET token = NULL, updated_at = CURRENT_TIMESTAMP " +
+                "WHERE tenant_id = ? AND application_id = ?", tenantId, applicationId);
+    }
+
     public void deactivate(String tenantId, String applicationId) {
         jdbc.update("UPDATE " + TABLE + " SET status = 'INACTIVE', updated_at = CURRENT_TIMESTAMP " +
                 "WHERE tenant_id = ? AND application_id = ?", tenantId, applicationId);
@@ -69,6 +104,7 @@ public class ApplicationRegistryRepository {
             r.setDescription(rs.getString("description"));
             r.setOwner(rs.getString("owner"));
             r.setStatus(rs.getString("status"));
+            r.setToken(rs.getString("token"));
             r.setCreatedAt(rs.getObject("created_at", OffsetDateTime.class));
             r.setUpdatedAt(rs.getObject("updated_at", OffsetDateTime.class));
             return r;

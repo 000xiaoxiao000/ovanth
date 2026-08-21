@@ -11,6 +11,7 @@ import com.ovanth.service.model.AiTaskRequest;
 import com.ovanth.service.platform.tenant.RequestScope;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.repository.AiDraftRepository;
+import com.ovanth.service.service.ApplicationAccessService;
 import com.ovanth.service.tool.ToolGatewayClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,9 @@ import java.util.concurrent.Executor;
  * 解析链路改用 {@link CapabilityResolveService}（四级优先级链，修复 P2）；
  * 执行分流改用 {@link CapabilityExecutorRegistry}（PROMPT/TOOL/FLOW，显式降级，修复 P1）；
  * 异步上下文传播改用 {@link TenantContext#propagate}（修复 P8）。
+ *
+ * 接入控制：在 submit/execute 入口校验业务线 token（{@link ApplicationAccessService#check}），
+ * 不通过则抛 SecurityException 由全局异常转为 403。
  */
 @Service
 public class AgentRunner {
@@ -37,6 +41,7 @@ public class AgentRunner {
     private final ToolGatewayClient toolGatewayClient;
     private final CapabilityResolveService resolveService;
     private final CapabilityExecutorRegistry executorRegistry;
+    private final ApplicationAccessService accessService;
     private final Map<String, AgentHandler> handlers = new LinkedHashMap<>();
     private final ThreadLocal<ResolvedCapability> currentCapability = new ThreadLocal<>();
 
@@ -46,7 +51,8 @@ public class AgentRunner {
                        ModelClient modelClient,
                        ToolGatewayClient toolGatewayClient,
                        CapabilityResolveService resolveService,
-                       CapabilityExecutorRegistry executorRegistry) {
+                       CapabilityExecutorRegistry executorRegistry,
+                       ApplicationAccessService accessService) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.executor = executor;
@@ -54,6 +60,7 @@ public class AgentRunner {
         this.toolGatewayClient = toolGatewayClient;
         this.resolveService = resolveService;
         this.executorRegistry = executorRegistry;
+        this.accessService = accessService;
         handlers.put("chat", this::chat);
         handlers.put("model.generate", this::chat);
         handlers.put("skill.run", this::chat);
@@ -62,8 +69,10 @@ public class AgentRunner {
         handlers.put("echo", request -> toJson(request.getContext()));
     }
 
-    public String submit(AiTaskRequest request) {
+    public String submit(AiTaskRequest request, String token) {
         validate(request);
+        String tenant = TenantContext.currentTenant();
+        accessService.check(tenant, request.getApplicationId(), token);
         ResolvedCapability resolved = resolveSkill(request);
         if (resolved != null) {
             request.setSkillKey(resolved.skillKey());
@@ -76,8 +85,10 @@ public class AgentRunner {
         return taskId;
     }
 
-    public String execute(AiTaskRequest request) throws Exception {
+    public String execute(AiTaskRequest request, String token) throws Exception {
         validate(request);
+        String tenant = TenantContext.currentTenant();
+        accessService.check(tenant, request.getApplicationId(), token);
         ResolvedCapability resolved = resolveSkill(request);
         currentCapability.set(resolved);
         try {
@@ -100,13 +111,13 @@ public class AgentRunner {
     }
 
     private AgentHandler handler(AiTaskRequest request) {
-        AgentHandler agentHandler = handlers.get(request.getIntent());
-        if (agentHandler == null) {
-            // Business applications may use domain-specific intents while the platform
-            // remains generic. Those intents still use the standard chat execution path.
+        String intent = request.getIntent();
+        // chat/model.generate/skill.run 以及未知意图都走标准 chat 路径
+        if (intent == null || "chat".equals(intent) || "model.generate".equals(intent)
+                || "skill.run".equals(intent) || !handlers.containsKey(intent)) {
             return this::chat;
         }
-        return agentHandler;
+        return handlers.get(intent);
     }
 
     private String chat(AiTaskRequest request) {
@@ -125,8 +136,9 @@ public class AgentRunner {
         if (toolRequest != null) {
             user = user + "\n\n工具返回：\n" + callTool(toolRequest);
         }
+        String generated = modelClient.generate(system, user);
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("text", modelClient.generate(system, user));
+        body.put("text", generated);
         if (resolved != null) {
             body.put("skillKey", resolved.skillKey());
             body.put("skillVersion", resolved.skillVersion());
@@ -207,5 +219,10 @@ public class AgentRunner {
             return fallback;
         }
         return String.valueOf(value);
+    }
+
+    @FunctionalInterface
+    private interface AgentHandler {
+        String handle(AiTaskRequest request);
     }
 }

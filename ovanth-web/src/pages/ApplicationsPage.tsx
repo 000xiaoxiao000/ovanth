@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
-import { LayersIcon, ListChecksIcon, CheckCircleIcon, CloseIcon, RefreshIcon } from '@/components/ui/icons';
+import { LayersIcon, ListChecksIcon, CheckCircleIcon, CloseIcon, RefreshIcon, CopyIcon } from '@/components/ui/icons';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { StatCard } from '@/components/ui/StatCard';
 import { Button } from '@/components/ui/Button';
@@ -19,11 +19,11 @@ import {
   type ApplicationDetail,
   type ApplicationFormValue,
   type ApplicationSummary,
-  type DiscoverCandidate,
   deactivateApplication,
-  discoverApplications,
   getApplication,
   listApplications,
+  revokeApplicationToken,
+  rotateApplicationToken,
   saveApplication,
 } from '@/services/applicationService';
 
@@ -35,7 +35,7 @@ const EMPTY_FORM: ApplicationFormValue = {
   status: 'ACTIVE',
 };
 
-/** 业务线接入：哪些业务线接入了平台、接入了什么模型、使用情况。 */
+/** 业务线接入：哪些业务线接入了平台、使用情况，以及令牌管控。 */
 export function ApplicationsPage() {
   const { ctx } = useConsole();
   const { notify } = useToast();
@@ -43,12 +43,13 @@ export function ApplicationsPage() {
   const { loading, run } = useAsyncAction();
 
   const [applications, setApplications] = useState<ApplicationSummary[]>([]);
-  const [discoverCandidates, setDiscoverCandidates] = useState<DiscoverCandidate[]>([]);
   const [form, setForm] = useState<ApplicationFormValue>({ ...EMPTY_FORM });
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState<ApplicationSummary | null>(null);
+  const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [tokenBusy, setTokenBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     await run(async () => {
@@ -57,22 +58,13 @@ export function ApplicationsPage() {
     });
   }, [ctx, run]);
 
-  const refreshDiscover = useCallback(async () => {
-    await run(async () => {
-      const data = await discoverApplications(ctx);
-      setDiscoverCandidates(data);
-    });
-  }, [ctx, run]);
-
   useEffect(() => {
     void refresh();
-    void refreshDiscover();
-  }, [refresh, refreshDiscover]);
+  }, [refresh]);
 
   useEffect(() => register(() => {
     void refresh();
-    void refreshDiscover();
-  }), [register, refresh, refreshDiscover]);
+  }), [register, refresh]);
 
   const handleChange = useCallback((patch: Partial<ApplicationFormValue>) => {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -84,12 +76,14 @@ export function ApplicationsPage() {
       return;
     }
     await run(async () => {
-      await saveApplication(ctx, { ...form, applicationId: form.applicationId.trim() });
+      const result = await saveApplication(ctx, { ...form, applicationId: form.applicationId.trim() });
       notify(editingId ? '业务线已更新' : '业务线已添加', 'ok');
+      if (result.token) {
+        setRevealedToken(result.token);
+      }
       setForm({ ...EMPTY_FORM });
       setEditingId(undefined);
       await refresh();
-      await refreshDiscover();
     });
   }, [ctx, form, editingId, notify, run, refresh]);
 
@@ -114,12 +108,42 @@ export function ApplicationsPage() {
       notify('业务线已停用', 'ok');
       setConfirmDeactivate(null);
       await refresh();
-      await refreshDiscover();
       if (detail?.applicationId === target.applicationId) {
         setDrawerOpen(false);
       }
     });
-  }, [ctx, detail, notify, run, refresh, refreshDiscover, confirmDeactivate]);
+  }, [ctx, detail, notify, run, refresh, confirmDeactivate]);
+
+  const handleRotate = useCallback(async (applicationId: string) => {
+    setTokenBusy(true);
+    try {
+      const { token } = await rotateApplicationToken(ctx, applicationId);
+      setRevealedToken(token);
+      notify('令牌已重置', 'ok');
+      const data = await getApplication(ctx, applicationId);
+      setDetail(data);
+      await refresh();
+    } catch (e) {
+      notify('重置令牌失败', 'err');
+    } finally {
+      setTokenBusy(false);
+    }
+  }, [ctx, notify, refresh]);
+
+  const handleRevoke = useCallback(async (applicationId: string) => {
+    setTokenBusy(true);
+    try {
+      await revokeApplicationToken(ctx, applicationId);
+      notify('令牌已吊销，该业务线调用将被拒绝', 'ok');
+      const data = await getApplication(ctx, applicationId);
+      setDetail(data);
+      await refresh();
+    } catch (e) {
+      notify('吊销令牌失败', 'err');
+    } finally {
+      setTokenBusy(false);
+    }
+  }, [ctx, notify, refresh]);
 
   const summary = useMemo(
     () => ({
@@ -232,7 +256,6 @@ export function ApplicationsPage() {
             onSubmit={() => void handleSubmit()}
             submitting={loading}
             editingId={editingId}
-            discoverCandidates={discoverCandidates}
           />
           {editingId ? (
             <div className="mt-3 flex justify-end">
@@ -258,19 +281,24 @@ export function ApplicationsPage() {
         description={detail?.applicationId}
         width={560}
       >
-        <ApplicationDetailPanel detail={detail} />
-          {detail ? (
-            <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
-              <Button variant="secondary" size="sm" onClick={() => handleEdit(detail)}>
-                编辑
+        <ApplicationDetailPanel
+          detail={detail}
+          onRotate={handleRotate}
+          onRevoke={handleRevoke}
+          busy={tokenBusy}
+        />
+        {detail ? (
+          <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
+            <Button variant="secondary" size="sm" onClick={() => handleEdit(detail)}>
+              编辑
+            </Button>
+            {detail.status === 'ACTIVE' ? (
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDeactivate(detail)}>
+                停用
               </Button>
-              {detail.status === 'ACTIVE' ? (
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDeactivate(detail)}>
-                  停用
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+            ) : null}
+          </div>
+        ) : null}
       </Drawer>
 
       <ConfirmDialog
@@ -283,6 +311,33 @@ export function ApplicationsPage() {
         onConfirm={() => void handleDeactivate()}
         onCancel={() => setConfirmDeactivate(null)}
       />
+
+      {revealedToken ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-lg bg-surface p-5 shadow-xl">
+            <h3 className="mb-1 text-base font-semibold text-ink-900">接入令牌（请妥善保存）</h3>
+            <p className="mb-3 text-xs text-ink-500">
+              这是令牌唯一展示机会，业务线须在 X-Application-Token 头携带它才能调用平台。关闭后无法再次查看，可重置令牌重新签发。
+            </p>
+            <pre className="overflow-x-auto rounded border border-line bg-subtle p-3 font-mono text-xs text-ink-800">
+              {revealedToken}
+            </pre>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<CopyIcon size={14} />}
+                onClick={() => void navigator.clipboard?.writeText(revealedToken)}
+              >
+                复制
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setRevealedToken(null)}>
+                我已保存
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

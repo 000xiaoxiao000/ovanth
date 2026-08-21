@@ -19,6 +19,8 @@ public class OvanthProperties {
     private String userId;
     /** Optional tool gateway token configured by the caller application. */
     private String toolToken;
+    /** Access token issued by the ovanth platform after registration (/api/ai/register). */
+    private String applicationToken;
 
     public String getToolToken() {
         return toolToken;
@@ -26,6 +28,14 @@ public class OvanthProperties {
 
     public void setToolToken(String toolToken) {
         this.toolToken = toolToken;
+    }
+
+    public String getApplicationToken() {
+        return applicationToken;
+    }
+
+    public void setApplicationToken(String applicationToken) {
+        this.applicationToken = applicationToken;
     }
 
     public String getBaseUrl() {
