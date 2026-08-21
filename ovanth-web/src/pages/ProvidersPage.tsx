@@ -7,6 +7,7 @@ import { RefreshIcon } from '@/components/ui/icons';
 import { ProviderForm } from '@/components/business/ProviderForm';
 import { ProviderTable } from '@/components/business/ProviderTable';
 import { MODEL_PRESETS, PAGE_SIZE_OPTIONS } from '@/constants/options';
+import { useConsole } from '@/context/ConsoleContext';
 import { usePageRefresh } from '@/context/PageRefreshContext';
 import {
   providerToFormValue,
@@ -15,7 +16,7 @@ import {
 import { useToast } from '@/context/ToastContext';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useListView } from '@/hooks/useListView';
-import type { ProviderFormValue } from '@/services/platformService';
+import { getProviderSecret, type ProviderFormValue } from '@/services/platformService';
 
 const DEFAULT_PROVIDER_FORM: ProviderFormValue = {
   name: 'default',
@@ -35,6 +36,7 @@ export function ProvidersPage() {
   const { notify } = useToast();
   const { register } = usePageRefresh();
   const { loading, run } = useAsyncAction();
+  const { ctx } = useConsole();
   const { providers, refreshProviders, saveProvider } = usePlatformData();
 
   const [form, setForm] = useState<ProviderFormValue>({ ...DEFAULT_PROVIDER_FORM });
@@ -102,6 +104,10 @@ export function ProvidersPage() {
     });
   }, [form, notify, run, saveProvider]);
 
+  const handleRevealSecret = useCallback(async () => {
+    return getProviderSecret(ctx, form.name);
+  }, [ctx, form.name]);
+
   /** 当前正在编辑的模型，用于列表高亮。 */
   const selectedProvider = useMemo(
     () => providers.find((p) => p.name === form.name),
@@ -166,6 +172,7 @@ export function ProvidersPage() {
           onApplyPreset={handleApplyPreset}
           onSubmit={() => void handleSubmit()}
           submitting={loading}
+          onRevealSecret={handleRevealSecret}
         />
       </Card>
     </div>

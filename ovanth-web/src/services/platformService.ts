@@ -31,6 +31,22 @@ export async function listProviders(ctx: RequestCtx): Promise<ProviderItem[]> {
 }
 
 /**
+ * 查看已保存模型的访问密钥明文。
+ * 列表接口出于安全不返回明文，仅在用户主动点击眼睛图标时调用。
+ */
+export async function getProviderSecret(ctx: RequestCtx, name: string): Promise<string | null> {
+  const secret = await apiFetch<string | null>(
+    ctx.apiBase,
+    `/console/providers/${encodeURIComponent(name)}/secret`,
+    {
+      token: ctx.token,
+      tenantId: ctx.tenantId,
+    },
+  );
+  return secret ?? null;
+}
+
+/**
  * 保存模型设置。带 token + tenantId 头。
  * 返回保存后的模型设定（含后端回显的明文 apiKey），供保存成功后立即回填表单。
  */

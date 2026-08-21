@@ -4,6 +4,7 @@ import com.ovanth.service.model.ModelProvider;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.service.ModelProviderService;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,6 +28,11 @@ public class ProviderConsoleController {
     @GetMapping
     public List<ModelProvider> list() {
         return providerService.list(TenantContext.currentTenant());
+    }
+
+    @GetMapping("/{name}/secret")
+    public String getSecret(@PathVariable String name) {
+        return providerService.getSecret(TenantContext.currentTenant(), name);
     }
 
     @PostMapping
