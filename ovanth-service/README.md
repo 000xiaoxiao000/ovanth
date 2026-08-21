@@ -39,9 +39,9 @@ flowchart LR
   B -->|命中 skillKey/intent| C[ResolvedCapability]
   C --> D{Executor 类型}
   D -->|Prompt| E[PromptCapabilityExecutor]
-  D -->|Tool| F[ToolCapabilityExecutor → ToolGateway]
+  D -->|Tool| F["ToolCapabilityExecutor → ToolGateway"]
   D -->|Flow| G[FlowCapabilityExecutor]
-  E --> H[ModelRouter → Provider]
+  E --> H["ModelRouter → Provider"]
   F --> H
   G --> H
   H --> I[保存 AiDraft + RunRecord]

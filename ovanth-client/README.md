@@ -89,29 +89,38 @@ public class MyAiController {
 ### 注册与自检
 
 ```java
-// 首次接入：注册并保存返回的令牌，后续调用自动携带
-var reg = ovanth.register("my-app", "My App", "team-a", "需求解析");
-ovanth.setApplicationToken(reg.token());
+public class RegisterAndSelfCheckSample {
+    void demo(OvanthDraftClient ovanth) {
+        // 首次接入：注册并保存返回的令牌，后续调用自动携带
+        var reg = ovanth.register("my-app", "My App", "team-a", "需求解析");
+        ovanth.setApplicationToken(reg.token());
 
-// 启动自检：是否已关联平台、是否被准入、可用哪些模型
-var hs = ovanth.handshake("my-app");
-// hs.registered() / hs.active() / hs.tokenValid() / hs.allowed()
+        // 启动自检：是否已关联平台、是否被准入、可用哪些模型
+        var hs = ovanth.handshake("my-app");
+        // hs.registered() / hs.active() / hs.tokenValid() / hs.allowed()
 
-// 探活
-boolean up = ovanth.ping();
+        // 探活
+        boolean up = ovanth.ping();
+    }
+}
 ```
 
 ### 技能解析与连接器
 
 ```java
-// 解析当前应用下某意图对应的技能
-JsonNode resolved = ovanth.resolveSkill("my-app", "requirement.parse", null, null);
+public class SkillAndConnectorSample {
+    void demo(OvanthDraftClient ovanth, OvanthConnectorClient connector,
+              Object context, Object rangeJson) {
+        // 解析当前应用下某意图对应的技能
+        JsonNode resolved = ovanth.resolveSkill("my-app", "requirement.parse", null, null);
 
-// 通过 SDK 提交带技能版本的任务
-ovanth.submit("my-app", "skill.run", "session-1", "req-parser", "v3", context);
+        // 通过 SDK 提交带技能版本的任务
+        ovanth.submit("my-app", "skill.run", "session-1", "req-parser", "v3", context);
 
-// 拉取外部平台数据（凭证由平台保管，业务只传同步范围）
-JsonNode data = connector.invoke("jira-req", rangeJson, "release/1.2", 200);
+        // 拉取外部平台数据（凭证由平台保管，业务只传同步范围）
+        JsonNode data = connector.invoke("jira-req", rangeJson, "release/1.2", 200);
+    }
+}
 ```
 
 ## 关键方法速查
