@@ -3,6 +3,8 @@ package com.ovanth.service.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ovanth.service.capability.domain.ResolvedCapability;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.ovanth.service.capability.exec.CapabilityExecutorRegistry;
 import com.ovanth.service.capability.exec.ExecutionPlan;
 import com.ovanth.service.capability.service.CapabilityResolveService;
@@ -11,6 +13,7 @@ import com.ovanth.service.model.AiTaskRequest;
 import com.ovanth.service.platform.tenant.RequestScope;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.repository.AiDraftRepository;
+import com.ovanth.service.repository.TokenUsageRepository;
 import com.ovanth.service.service.ApplicationAccessService;
 import com.ovanth.service.tool.ToolGatewayClient;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,6 +37,8 @@ import java.util.concurrent.Executor;
 @Service
 public class AgentRunner {
 
+    private static final Logger log = LoggerFactory.getLogger(AgentRunner.class);
+
     private final AiDraftRepository repository;
     private final ObjectMapper objectMapper;
     private final Executor executor;
@@ -42,6 +47,7 @@ public class AgentRunner {
     private final CapabilityResolveService resolveService;
     private final CapabilityExecutorRegistry executorRegistry;
     private final ApplicationAccessService accessService;
+    private final TokenUsageRepository tokenUsageRepository;
     private final Map<String, AgentHandler> handlers = new LinkedHashMap<>();
     private final ThreadLocal<ResolvedCapability> currentCapability = new ThreadLocal<>();
 
@@ -52,7 +58,8 @@ public class AgentRunner {
                        ToolGatewayClient toolGatewayClient,
                        CapabilityResolveService resolveService,
                        CapabilityExecutorRegistry executorRegistry,
-                       ApplicationAccessService accessService) {
+                       ApplicationAccessService accessService,
+                       TokenUsageRepository tokenUsageRepository) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.executor = executor;
@@ -61,6 +68,7 @@ public class AgentRunner {
         this.resolveService = resolveService;
         this.executorRegistry = executorRegistry;
         this.accessService = accessService;
+        this.tokenUsageRepository = tokenUsageRepository;
         handlers.put("chat", this::chat);
         handlers.put("model.generate", this::chat);
         handlers.put("skill.run", this::chat);
@@ -136,7 +144,18 @@ public class AgentRunner {
         if (toolRequest != null) {
             user = user + "\n\n工具返回：\n" + callTool(toolRequest);
         }
-        String generated = modelClient.generate(system, user);
+        ModelClient.GenerationResult result = modelClient.generateWithUsage(system, user);
+        String generated = result.text();
+        if (result.hasUsage()) {
+            try {
+                tokenUsageRepository.save(TenantContext.currentTenant(), request.getApplicationId(),
+                        result.model(),
+                        result.promptTokens() != null ? result.promptTokens() : 0L,
+                        result.completionTokens() != null ? result.completionTokens() : 0L);
+            } catch (RuntimeException e) {
+                log.warn("token usage metering failed (non-blocking): {}", e.toString());
+            }
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("text", generated);
         if (resolved != null) {

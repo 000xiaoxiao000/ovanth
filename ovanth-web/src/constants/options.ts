@@ -129,9 +129,44 @@ export const MODEL_PRESETS: ModelPreset[] = [
   },
 ];
 
-export const MODEL_PROVIDER_OPTIONS: Option[] = [
-  { value: 'OPENAI_COMPATIBLE', label: '通用模型服务' },
+/**
+ * 模型提供商预设（仅支持 OpenAI 兼容协议 API）。
+ * 选择预设会自动回填接口地址；选「自定义」则不预设地址，由用户手填。
+ * 后端按 name（=模型名称）做唯一键 upsert，providerType 仅用于展示归类。
+ */
+export type ProviderPreset = {
+  key: string;
+  label: string;
+  baseUrl: string;
+};
+
+export const PROVIDER_PRESETS: ProviderPreset[] = [
+  { key: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
+  { key: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+  { key: 'qwen', label: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
+  { key: 'custom', label: '自定义', baseUrl: '' },
 ];
+
+/** providerType 存储值：兼容协议 / 自定义。 */
+export const PROVIDER_TYPE = {
+  COMPATIBLE: 'OPENAI_COMPATIBLE',
+  CUSTOM: 'CUSTOM',
+} as const;
+
+/** providerType -> 中文标签 */
+export const PROVIDER_TYPE_LABELS: Record<string, string> = {
+  OPENAI_COMPATIBLE: 'OpenAI 兼容',
+  CUSTOM: '自定义',
+};
+
+/** 根据接口地址推断提供商的 preset key；匹配不到返回 'custom'。 */
+export function providerKeyByBaseUrl(baseUrl?: string): string {
+  if (!baseUrl) return 'custom';
+  const hit = PROVIDER_PRESETS.find(
+    (p) => p.key !== 'custom' && p.baseUrl && baseUrl.startsWith(p.baseUrl),
+  );
+  return hit ? hit.key : 'custom';
+}
 
 export const MAX_TOKENS_OPTIONS: NumberOption[] = [
   { value: 1024, label: '较短回复' },

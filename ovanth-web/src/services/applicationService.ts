@@ -10,7 +10,7 @@ export type ApplicationFormValue = {
   status: 'ACTIVE' | 'INACTIVE';
 };
 
-/** 业务线列表项：注册信息 + 调用统计（统计来自 ai_draft 聚合）。 */
+/** 业务线列表项：注册信息 + 调用统计（统计来自 ai_draft / token_usage 聚合）。 */
 export type ApplicationSummary = {
   id: number;
   applicationId: string;
@@ -23,9 +23,13 @@ export type ApplicationSummary = {
   success: number;
   failed: number;
   lastActive?: string | null;
+  /** Token 消耗（来自 token_usage 聚合，未配置计价时为 0）。 */
+  tokenPromptTokens: number;
+  tokenCompletionTokens: number;
+  tokenCostCent: number;
 };
 
-/** 业务线详情：注册信息 + 令牌状态 + 使用情况。 */
+/** 业务线详情：注册信息 + 令牌状态 + 使用情况 + Token 消耗。 */
 export type ApplicationDetail = ApplicationSummary & {
   description?: string | null;
 };

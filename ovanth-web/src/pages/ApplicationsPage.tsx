@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
-import { LayersIcon, ListChecksIcon, CheckCircleIcon, CloseIcon, RefreshIcon, CopyIcon } from '@/components/ui/icons';
+import { LayersIcon, ListChecksIcon, CheckCircleIcon, CloseIcon, RefreshIcon, CopyIcon, CpuIcon } from '@/components/ui/icons';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { StatCard } from '@/components/ui/StatCard';
 import { Button } from '@/components/ui/Button';
@@ -151,6 +151,8 @@ export function ApplicationsPage() {
       total: applications.reduce((sum, item) => sum + item.total, 0),
       success: applications.reduce((sum, item) => sum + item.success, 0),
       failed: applications.reduce((sum, item) => sum + item.failed, 0),
+      tokenTotal: applications.reduce((sum, item) => sum + item.tokenPromptTokens + item.tokenCompletionTokens, 0),
+      costCent: applications.reduce((sum, item) => sum + item.tokenCostCent, 0),
     }),
     [applications],
   );
@@ -179,7 +181,7 @@ export function ApplicationsPage() {
 
   return (
     <div>
-      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard
           label="接入业务线"
           value={summary.count}
@@ -207,6 +209,13 @@ export function ApplicationsPage() {
           hint="需要关注的异常调用"
           tone="danger"
           icon={<CloseIcon size={16} />}
+        />
+        <StatCard
+          label="Token 消耗"
+          value={summary.tokenTotal.toLocaleString()}
+          hint={`估算成本 ¥${(summary.costCent / 100).toFixed(2)}`}
+          tone="warning"
+          icon={<CpuIcon size={16} />}
         />
       </div>
 

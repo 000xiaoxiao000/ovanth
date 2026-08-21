@@ -4,6 +4,7 @@ import com.ovanth.service.model.ApplicationRegistry;
 import com.ovanth.service.platform.tenant.TenantContext;
 import com.ovanth.service.repository.ApplicationRegistryRepository;
 import com.ovanth.service.repository.ApplicationUsageRepository;
+import com.ovanth.service.repository.TokenUsageRepository;
 import com.ovanth.service.service.ApplicationRegistrationService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,13 +31,16 @@ public class ApplicationConsoleController {
 
     private final ApplicationRegistryRepository registry;
     private final ApplicationUsageRepository usage;
+    private final TokenUsageRepository tokenUsage;
     private final ApplicationRegistrationService registration;
 
     public ApplicationConsoleController(ApplicationRegistryRepository registry,
                                        ApplicationUsageRepository usage,
+                                       TokenUsageRepository tokenUsage,
                                        ApplicationRegistrationService registration) {
         this.registry = registry;
         this.usage = usage;
+        this.tokenUsage = tokenUsage;
         this.registration = registration;
     }
 
@@ -46,12 +50,16 @@ public class ApplicationConsoleController {
         Map<String, ApplicationUsageRepository.UsageRow> usageMap = usage.usageByTenant(tenant).stream()
                 .collect(Collectors.toMap(ApplicationUsageRepository.UsageRow::applicationId,
                         Function.identity()));
+        Map<String, TokenUsageRepository.TokenTotal> tokenMap = tokenUsage.totalsByTenant(tenant);
         return registry.list(tenant).stream().map(r -> {
             ApplicationUsageRepository.UsageRow u = usageMap.get(r.getApplicationId());
+            TokenUsageRepository.TokenTotal t = tokenMap.get(r.getApplicationId());
             return new ApplicationSummary(r.getId(), r.getApplicationId(), r.getName(), r.getOwner(),
                     r.getStatus(), r.getToken() != null, u == null ? 0 : u.total(),
                     u == null ? 0 : u.success(), u == null ? 0 : u.failed(),
-                    u == null ? null : u.lastActive());
+                    u == null ? null : u.lastActive(),
+                    t == null ? 0 : t.promptTokens(), t == null ? 0 : t.completionTokens(),
+                    t == null ? 0 : t.costCent());
         }).toList();
     }
 
@@ -81,10 +89,13 @@ public class ApplicationConsoleController {
         ApplicationUsageRepository.UsageRow u = usage.usageByTenant(tenant).stream()
                 .filter(x -> x.applicationId().equals(applicationId))
                 .findFirst().orElse(null);
+        TokenUsageRepository.TokenTotal t = tokenUsage.totalsByTenant(tenant).get(applicationId);
         return new ApplicationDetail(r.getApplicationId(), r.getName(), r.getDescription(),
                 r.getOwner(), r.getStatus(), r.getToken() != null,
                 u == null ? 0 : u.total(), u == null ? 0 : u.success(),
-                u == null ? 0 : u.failed(), u == null ? null : u.lastActive());
+                u == null ? 0 : u.failed(), u == null ? null : u.lastActive(),
+                t == null ? 0 : t.promptTokens(), t == null ? 0 : t.completionTokens(),
+                t == null ? 0 : t.costCent());
     }
 
     @PostMapping("/{applicationId}/deactivate")
@@ -112,12 +123,14 @@ public class ApplicationConsoleController {
 
     public record ApplicationSummary(Long id, String applicationId, String name, String owner,
                                      String status, boolean tokenActive, long total, long success,
-                                     long failed, OffsetDateTime lastActive) {
+                                     long failed, OffsetDateTime lastActive,
+                                     long tokenPromptTokens, long tokenCompletionTokens, long tokenCostCent) {
     }
 
     public record ApplicationDetail(String applicationId, String name, String description, String owner,
                                     String status, boolean tokenActive, long total, long success,
-                                    long failed, OffsetDateTime lastActive) {
+                                    long failed, OffsetDateTime lastActive,
+                                    long tokenPromptTokens, long tokenCompletionTokens, long tokenCostCent) {
     }
 
     public record SaveResult(String applicationId, String token) {

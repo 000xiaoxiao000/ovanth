@@ -2,8 +2,7 @@ import type { ProviderItem } from '@/api';
 import { Chip } from '@/components/ui/Chip';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { StatusTag } from '@/components/ui/StatusTag';
-import { MODEL_PRESETS, MODEL_PROVIDER_OPTIONS } from '@/constants/options';
-import { optionLabel } from '@/lib/format';
+import { PROVIDER_PRESETS, PROVIDER_TYPE_LABELS } from '@/constants/options';
 
 export type ProviderTableProps = {
   rows: ProviderItem[];
@@ -23,33 +22,37 @@ export function ProviderTable({
   onRowClick,
   selectedKey,
 }: ProviderTableProps) {
+  // 根据 providerType + baseUrl 推导提供商中文标签
+  const providerLabel = (row: ProviderItem): string => {
+    if (row.providerType === 'CUSTOM') {
+      return PROVIDER_TYPE_LABELS.CUSTOM;
+    }
+    const hit = PROVIDER_PRESETS.find((p) => p.baseUrl && row.baseUrl?.startsWith(p.baseUrl));
+    if (hit) return hit.label;
+    return PROVIDER_TYPE_LABELS[row.providerType] ?? 'OpenAI 兼容';
+  };
+
   const columns: Column<ProviderItem>[] = [
     {
       key: 'name',
-      title: '名称',
+      title: '模型名称',
       nowrap: true,
       render: (row) => (
         <span className="flex items-center gap-1.5">
-          <span className="font-medium text-ink-900">{row.name}</span>
+          <span className="font-medium text-ink-900">{row.model || row.name}</span>
           {row.defaultProvider ? <Chip>当前</Chip> : null}
         </span>
       ),
     },
     {
       key: 'providerType',
-      title: '类型',
+      title: '提供商',
       nowrap: true,
-      render: (row) => optionLabel(MODEL_PROVIDER_OPTIONS, row.providerType),
-    },
-    {
-      key: 'model',
-      title: '模型',
-      nowrap: true,
-      render: (row) => optionLabel(MODEL_PRESETS, row.model),
+      render: (row) => providerLabel(row),
     },
     {
       key: 'baseUrl',
-      title: '地址',
+      title: '接口地址',
       render: (row) => (
         <span className="block truncate font-mono text-sm text-ink-500" title={row.baseUrl}>
           {row.baseUrl}

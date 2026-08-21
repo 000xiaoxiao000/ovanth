@@ -6,8 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import {
   MAX_TOKENS_OPTIONS,
-  MODEL_PRESETS,
-  MODEL_PROVIDER_OPTIONS,
+  PROVIDER_PRESETS,
   TEMPERATURE_OPTIONS,
   TIMEOUT_OPTIONS,
 } from '@/constants/options';
@@ -19,8 +18,8 @@ export type ProviderFormProps = {
   /** 切换模型或保存完成后，重置密钥的显隐状态。 */
   secretResetKey?: string | number;
   onChange: (patch: Partial<ProviderFormValue>) => void;
-  /** 选择模型预设，会同时回填名称 / 地址 / 模型 */
-  onApplyPreset: (model: string) => void;
+  /** 选择提供商预设，会回填接口地址与 providerType。 */
+  onSelectProvider: (providerKey: string) => void;
   onSubmit: () => void;
   submitting?: boolean;
   /** 用户主动查看已保存密钥时调用；不存在或未设置时返回 null。 */
@@ -128,7 +127,7 @@ export function ProviderForm({
   value,
   secretResetKey,
   onChange,
-  onApplyPreset,
+  onSelectProvider,
   onSubmit,
   submitting = false,
   onRevealSecret,
@@ -136,35 +135,37 @@ export function ProviderForm({
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label="模型">
-          <Select value={value.model} onChange={(event) => onApplyPreset(event.target.value)}>
-            {MODEL_PRESETS.map((item) => (
-              <option key={item.value} value={item.model}>
+        <Field label="提供商">
+          <Select
+            value={value.providerKey ?? 'custom'}
+            onChange={(event) => onSelectProvider(event.target.value)}
+          >
+            {PROVIDER_PRESETS.map((item) => (
+              <option key={item.key} value={item.key}>
                 {item.label}
               </option>
             ))}
           </Select>
         </Field>
 
-        <Field label="服务类型">
-          <Select
-            value={value.providerType}
-            onChange={(event) => onChange({ providerType: event.target.value })}
-          >
-            {MODEL_PROVIDER_OPTIONS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </Select>
+        <Field label="模型名称">
+          <Input
+            value={value.model}
+            onChange={(event) => {
+              const next = event.target.value;
+              // 模型名称同时作为后端唯一键 name
+              onChange({ model: next, name: next });
+            }}
+            placeholder="如 gpt-4o-mini / deepseek-chat"
+          />
         </Field>
       </div>
 
-      <Field label="服务地址">
+      <Field label="接口地址" hint="OpenAI 兼容协议的 API 地址，通常以 /v1 结尾">
         <Input
           value={value.baseUrl}
           onChange={(event) => onChange({ baseUrl: event.target.value })}
-          placeholder="服务地址"
+          placeholder="https://api.openai.com/v1"
         />
       </Field>
 

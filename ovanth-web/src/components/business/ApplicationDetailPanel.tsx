@@ -38,6 +38,8 @@ export function ApplicationDetailPanel({ detail, onRotate, onRevoke, busy }: App
           { label: '调用次数', value: <span className="tabular-nums">{detail.total}</span> },
           { label: '成功', value: <span className="tabular-nums text-success">{detail.success}</span> },
           { label: '失败', value: <span className="tabular-nums text-danger">{detail.failed}</span> },
+          { label: 'Token 消耗', value: <span className="tabular-nums">{(detail.tokenPromptTokens + detail.tokenCompletionTokens).toLocaleString()}</span> },
+          { label: '估算成本', value: <span className="tabular-nums">¥{(detail.tokenCostCent / 100).toFixed(2)}</span> },
           { label: '最近活跃', value: detail.lastActive ? formatTime(detail.lastActive) : '-' },
           {
             label: '描述',

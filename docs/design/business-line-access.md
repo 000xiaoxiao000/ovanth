@@ -81,5 +81,47 @@
 ## 10. 后续（可选，未实现）
 
 - 未注册业务线允许调用但仅限受限模型 + quota（沙箱模式 `STRICT / SANDBOX / PERMISSIVE`）。
-- token 用量统计（在 `ai_draft` 记录 token 数 / 按业务线聚合配额）。
 - 按模型授权（如确需）可作为独立扩展，不在本次范围内。
+
+## 11. Token 监控（已实现）
+
+为量化「算力消耗 / 省 token 效果」，新增真实用量计量链路（非调用次数）。
+
+### 11.1 数据流
+
+```
+业务线调用 → 网关验 token → AgentRunner.chat 调 ModelClient.generateWithUsage
+  → LangChainModelClient 解析 ChatResponse.tokenUsage()（input/output token count）
+  → TokenUsageRepository.save(tenant, applicationId, model, prompt, completion, cost)
+  → token_usage 表 → 控制台/前端聚合展示
+```
+
+### 11.2 关键改动
+
+- **V14 迁移** `ovanth.token_usage(tenant_id, application_id, model, prompt_tokens, completion_tokens, cost_cent, created_at)`。
+- **ModelClient** 新增 `GenerationResult(text, model, promptTokens, completionTokens)` 与 `generateWithUsage(...)`；降级响应（无凭证/模型不可用）时 token 为 null，不计入。
+- **LangChainModelClient** 实现 `generateWithUsage`，从 `dev.langchain4j.model.output.TokenUsage` 取 `inputTokenCount()/outputTokenCount()`。
+- **AgentRunner.chat** 改用 `generateWithUsage`，有用量时落库（异常不阻塞主流程）。
+- **TokenUsageRepository** `save` 按 `PlatformProperties.tokenPricing`（每 1K tokens 的人民币分）估算 `cost_cent`；未配置的模型按 0 成本计入。`totalsByTenant` 按业务线聚合。
+- **ApplicationConsoleController** list/detail 合并 `token_usage` 聚合，新增 `tokenPromptTokens / tokenCompletionTokens / tokenCostCent` 字段。
+- **前端** 列表页新增「Token 消耗」StatCard（含估算成本 ¥）；详情抽屉展示 Token 消耗 / 估算成本。
+
+### 11.3 计价配置
+
+```yaml
+platform:
+  token-pricing:
+    gpt-4o:
+      input-cent-per-1k: 30
+      output-cent-per-1k: 60
+```
+
+未配置则 `cost_cent = 0`（仍记录 token 数，便于后续补价或按业务线配额）。
+
+### 11.4 省 token 杠杆（与监控联动）
+
+- 模型分级路由：简单任务走小模型，复杂才上大模型。
+- 结果/语义缓存：相同/相似 prompt 命中缓存直接返回，零 token。
+- 上下文裁剪：只传必要字段 + 历史摘要，而非全量对话/文件。
+- 配额/限流：防止单业务线打爆共享算力，也倒逼业务线省 token。
+- 监控是前提：没有 token 计量就无法量化上述杠杆的 ROI，故监控优先落地。

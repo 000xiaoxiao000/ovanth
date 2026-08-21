@@ -6,7 +6,7 @@ import { SearchBar } from '@/components/ui/SearchBar';
 import { RefreshIcon } from '@/components/ui/icons';
 import { ProviderForm } from '@/components/business/ProviderForm';
 import { ProviderTable } from '@/components/business/ProviderTable';
-import { MODEL_PRESETS, PAGE_SIZE_OPTIONS } from '@/constants/options';
+import { PAGE_SIZE_OPTIONS, PROVIDER_PRESETS, PROVIDER_TYPE } from '@/constants/options';
 import { useConsole } from '@/context/ConsoleContext';
 import { usePageRefresh } from '@/context/PageRefreshContext';
 import {
@@ -19,8 +19,9 @@ import { useListView } from '@/hooks/useListView';
 import { getProviderSecret, type ProviderFormValue } from '@/services/platformService';
 
 const DEFAULT_PROVIDER_FORM: ProviderFormValue = {
-  name: 'default',
-  providerType: 'OPENAI_COMPATIBLE',
+  name: 'deepseek-chat',
+  providerKey: 'deepseek',
+  providerType: PROVIDER_TYPE.COMPATIBLE,
   baseUrl: 'https://api.deepseek.com/v1',
   model: 'deepseek-chat',
   apiKey: '',
@@ -81,16 +82,15 @@ export function ProvidersPage() {
     setSecretResetKey((prev) => prev + 1);
   }, []);
 
-  /** 与原 applyModelPreset 行为一致：仅在命中预设时回填。 */
-  const handleApplyPreset = useCallback((model: string) => {
-    const preset = MODEL_PRESETS.find((item) => item.model === model);
+  /** 选择提供商预设：回填接口地址与 providerType；自定义则不预设地址。 */
+  const handleSelectProvider = useCallback((providerKey: string) => {
+    const preset = PROVIDER_PRESETS.find((item) => item.key === providerKey);
     if (!preset) return;
     setForm((prev) => ({
       ...prev,
-      name: preset.name,
-      providerType: 'OPENAI_COMPATIBLE',
-      baseUrl: preset.baseUrl,
-      model: preset.model,
+      providerKey: preset.key,
+      providerType: preset.key === 'custom' ? PROVIDER_TYPE.CUSTOM : PROVIDER_TYPE.COMPATIBLE,
+      baseUrl: preset.key === 'custom' ? prev.baseUrl : preset.baseUrl,
     }));
   }, []);
 
@@ -108,10 +108,10 @@ export function ProvidersPage() {
     return getProviderSecret(ctx, form.name);
   }, [ctx, form.name]);
 
-  /** 当前正在编辑的模型，用于列表高亮。 */
+  /** 当前正在编辑的模型，用于列表高亮（按模型名称匹配）。 */
   const selectedProvider = useMemo(
-    () => providers.find((p) => p.name === form.name),
-    [providers, form.name],
+    () => providers.find((p) => (p.model || p.name) === (form.model || form.name)),
+    [providers, form.model, form.name],
   );
 
   const view = useListView<ProviderItem>('providers', providers, (item) => [
@@ -169,7 +169,7 @@ export function ProvidersPage() {
           value={form}
           secretResetKey={secretResetKey}
           onChange={handleChange}
-          onApplyPreset={handleApplyPreset}
+          onSelectProvider={handleSelectProvider}
           onSubmit={() => void handleSubmit()}
           submitting={loading}
           onRevealSecret={handleRevealSecret}

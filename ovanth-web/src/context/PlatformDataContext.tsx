@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { ConfigResponse, ProviderItem } from '@/api';
+import { PROVIDER_TYPE, providerKeyByBaseUrl } from '@/constants/options';
 import type { RequestCtx } from '@/services/types';
 import {
   getConfig,
@@ -134,6 +135,9 @@ export function usePlatformData(): PlatformDataContextValue {
 export function providerToFormValue(item: ProviderItem): ProviderFormValue {
   return {
     name: item.name,
+    providerKey: item.providerType === PROVIDER_TYPE.CUSTOM
+      ? 'custom'
+      : providerKeyByBaseUrl(item.baseUrl),
     providerType: item.providerType,
     baseUrl: item.baseUrl,
     model: item.model,

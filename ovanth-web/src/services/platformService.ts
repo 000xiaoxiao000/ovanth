@@ -2,8 +2,10 @@ import { apiFetch, type ConfigResponse, type ProviderItem } from '@/api';
 import type { RequestCtx } from '@/services/types';
 
 export type ProviderFormValue = {
-  /** 模型名称，后端按 name 做唯一键（upsert）。 */
+  /** 模型名称，同时作为后端唯一键 name（upsert）。 */
   name: string;
+  /** 提供商预设 key：openai / deepseek / qwen / custom，用于驱动接口地址回填。 */
+  providerKey?: string;
   providerType: string;
   baseUrl: string;
   model: string;
